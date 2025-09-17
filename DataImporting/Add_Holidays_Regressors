@@ -1,0 +1,159 @@
+import os
+import glob
+import pandas as pd
+from datetime import datetime
+from openpyxl import load_workbook
+
+# LOCKDOWNS
+lockdowns = pd.DataFrame([
+    {'holiday': 'lockdown_1', 'ds': '2020-03-21', 'lower_window': 0, 'ds_upper': '2020-06-06'},
+    {'holiday': 'lockdown_2', 'ds': '2020-07-09', 'lower_window': 0, 'ds_upper': '2020-10-27'},
+    {'holiday': 'lockdown_3', 'ds': '2021-02-13', 'lower_window': 0, 'ds_upper': '2021-02-17'},
+    {'holiday': 'lockdown_4', 'ds': '2021-05-28', 'lower_window': 0, 'ds_upper': '2021-06-10'},
+])
+
+for t_col in ['ds', 'ds_upper']:
+    lockdowns[t_col] = pd.to_datetime(lockdowns[t_col])
+lockdowns['upper_window'] = (lockdowns['ds_upper'] - lockdowns['ds']).dt.days
+
+
+# Strategy change
+# Generate monthly dates from Jan 2025 to Jan 2030
+monthly_dates = pd.date_range(start='2025-01-01', end='2031-01-01', freq='MS')
+
+# Create holiday DataFrame
+mpd_change = pd.DataFrame({
+    'holiday': 'mpdchange',
+    'ds': monthly_dates,
+    'lower_window': 0,
+    'upper_window': 1  # optional duration of the holiday
+})
+
+# COVID WINDOW
+covid_window = pd.DataFrame({
+    'holiday': 'covid_window',
+    'ds': pd.to_datetime(['2020-04-01']),
+    'lower_window': 0,
+    'upper_window': 60,
+})
+# UIOLI
+import pandas as pd
+
+# Define the base dates and labels
+uioli_dates = [
+    ('UIOLI1', '2023-12-01'),
+    ('UIOLI2', '2021-01-01'),
+    ('UIOLI3', '2021-02-01'),
+    ('UIOLI4', '2029-12-01'),
+    ('UIOLI5', '2025-05-01'),
+    ('UIOLI6', '2018-11-01'),
+    ('UIOLI7', '2016-04-01'),
+]
+
+# Construct the DataFrame
+uioli_events = pd.DataFrame({
+    'holiday': [label for label, _ in uioli_dates],
+    'ds': [pd.to_datetime(date) for _, date in uioli_dates],
+    'lower_window': 0,
+    'upper_window': 30
+})
+
+lockdowns.to_csv("Data/Holidays_regressors/event_lockdowns.csv", index=False)
+mpd_change.to_csv("Data/Holidays_regressors/event_mpdchange.csv", index=False)
+covid_window.to_csv("Data/Holidays_regressors/event_covid_window.csv", index=False)
+uioli_events.to_csv("Data/Holidays_regressors/event_uioli.csv", index=False)
+
+
+# Regressors
+
+def add_regressors(df):
+    df = df.copy()
+    
+    # Add COVID flag: active during specified date range
+    df['covid_flag'] = ((df['Period'] >= '2020-03-01') & (df['Period'] <= '2021-06-01')).astype(int)
+     # Add price change flag: active during future pricing strategy period
+    df['mpd_change'] = ((df['Period'] >= '2025-01-01') ).astype(int)
+         # Add price change flag: active during future pricing strategy period
+    df['mpd_changedec'] = ((df['Period'] >= '2024-12-01') ).astype(int)
+         # Add price change flag: active during future pricing strategy period
+    df['postCOVID'] = ((df['Period'] >= '2020-03-01') ).astype(int)
+         # Add price change flag: active during future pricing strategy period
+    df['MTsApp22'] = ((df['Period'] >= '2022-08-01') ).astype(int)   
+         # Add price change flag: active during future pricing strategy period
+    df['PromoMTs'] = ((df['Period'] >= '2025-07-01') ).astype(int)  
+    return df
+
+import pandas as pd
+
+# Load BoERate data
+df_raw = pd.read_csv(
+    'Data/CleanCSV/BoERate.csv',
+    header=0,
+    quotechar='"',
+    parse_dates=['Period'],
+    date_format="%d%b%Y"
+)
+
+
+# Define start and end dates
+start_date = '2016-01-01'
+end_date = '2030-12-01'
+
+# Create monthly date range
+future_index = pd.date_range(start=start_date, end=end_date, freq='MS')  # 'MS' = Month Start
+df_base = pd.DataFrame({'Period': future_index})
+# Preview
+print(future_index)
+future_index
+# Load base data
+
+# Keep only 'Period' column and ensure datetime format
+df_base = df_base[['Period']]
+df_base['Period'] = pd.to_datetime(df_base['Period'], errors="coerce")
+df_base
+
+
+df_raw = pd.read_csv(
+    'Data/Inputs/Output_For_Forecast.csv',
+    header=0,
+    quotechar='"',
+    parse_dates=['Observation_Month'],
+    date_format="%d%b%Y"
+)
+df_raw
+
+metric ='promobal_expP1N2'
+df = df_raw.rename(columns={
+    
+    'Booked_Period': 'Dimension',
+    'Observation_Month': 'Period'
+})[['Period', 'Dimension', metric]]
+df
+        # Format and sort
+
+df['Period']=pd.to_datetime(df['Period'], errors="coerce")
+df_base
+df = df.sort_values(by=['Dimension', 'Period'])
+
+for dim in df['Dimension'].unique():
+    df_dim = df[df['Dimension'] == dim][['Period',metric]].copy()
+
+    df_merged = df_base.merge(df_dim, on='Period',how='left')
+
+    df_merged =add_regressors(df_merged)
+    df_merged[metric] = df_merged[metric].fillna(method='ffill')
+
+    df_merged
+    df_merged.to_csv(f"Data/Holidays_regressors/Regressors_{dim}.csv", index=False)
+
+
+
+
+
+
+df_merged=add_regressors(df_base)
+df_merged
+event_regressor_path = "Data/Holidays_regressors"
+# df_merged['BoERatebb'] = df_merged['BoERate']
+df_merged.to_csv('Data/Holidays_regressors/Regressors.csv', index=False)
+

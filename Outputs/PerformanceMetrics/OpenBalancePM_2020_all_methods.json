@@ -1,0 +1,214 @@
+{
+  "NeuralProphet_Forecast": {
+    "7e3418a6": {
+      "Performance": {
+        "RMSE": 2230068.0816844585,
+        "MAPE": 2.1820316843550716
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "selected_regressors": [],
+          "add_regressors": false,
+          "n_lags": 0
+        }
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_NeuralProphet_Forecast_7e3418a6.parquet",
+      "Timestamp": "2025-08-19T00:13:55.916183"
+    }
+  },
+  "Naive_Forecast": {
+    "cebd2d02": {
+      "Performance": {
+        "RMSE": 5785411.019436773,
+        "MAPE": 6.045576596834023
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_Naive_Forecast_cebd2d02.parquet",
+      "Timestamp": "2025-08-19T16:45:33.453497"
+    }
+  },
+  "SES_Forecast": {
+    "cebd2d02": {
+      "Performance": {
+        "RMSE": 5785411.022819564,
+        "MAPE": 6.0455766011731855
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_SES_Forecast_cebd2d02.parquet",
+      "Timestamp": "2025-08-19T16:45:33.456543"
+    }
+  },
+  "Holt_Forecast": {
+    "cebd2d02": {
+      "Performance": {
+        "RMSE": 706681.948842194,
+        "MAPE": 0.6582850699196086
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_Holt_Forecast_cebd2d02.parquet",
+      "Timestamp": "2025-08-19T16:45:33.461273"
+    }
+  },
+  "Holt-Winters_Forecast": {
+    "a09f124d": {
+      "Performance": {
+        "RMSE": 1651862.2754068836,
+        "MAPE": 1.5517361643482985
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "trend": "multiplicative",
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_Holt-Winters_Forecast_a09f124d.parquet",
+      "Timestamp": "2025-08-19T16:45:33.465252"
+    }
+  },
+  "ARIMA_Forecast": {
+    "45208bcf": {
+      "Performance": {
+        "RMSE": 4209965.986375506,
+        "MAPE": 3.6254783420200587
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "stepwise_search": true,
+          "log_transform": true,
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_ARIMA_Forecast_45208bcf.parquet",
+      "Timestamp": "2025-08-19T16:45:33.470827"
+    }
+  },
+  "Prophet_Forecast": {
+    "fec4037a": {
+      "Performance": {
+        "RMSE": 18068195.877503097,
+        "MAPE": 20.60195923652472
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 0.99,
+          "exclude_first_year": true,
+          "exclude_pre2020": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "logistic",
+          "cap": "max",
+          "floor": 0.0,
+          "seasonality_mode": "multiplicative",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "mpd_change"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.9,
+          "changepoint_prior_scale": 0.15
+        }
+      },
+      "Saved_Forecast": "OpenBalancePM_2020_Prophet_Forecast_fec4037a.parquet",
+      "Timestamp": "2025-08-19T17:23:12.087429"
+    }
+  }
+}

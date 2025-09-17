@@ -1,0 +1,228 @@
+{
+  "Naive_Forecast": {
+    "39194afd": {
+      "Performance": {
+        "RMSE": 0.015636209291014513,
+        "MAPE": 6.941952426987176
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_Naive_Forecast_39194afd.parquet",
+      "Timestamp": "2025-08-21T17:35:39.887870"
+    }
+  },
+  "SES_Forecast": {
+    "39194afd": {
+      "Performance": {
+        "RMSE": 0.01563620931366177,
+        "MAPE": 6.941952454968993
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_SES_Forecast_39194afd.parquet",
+      "Timestamp": "2025-08-21T17:35:39.891863"
+    }
+  },
+  "Holt_Forecast": {
+    "39194afd": {
+      "Performance": {
+        "RMSE": 0.03191980345257784,
+        "MAPE": 11.186996786310193
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_Holt_Forecast_39194afd.parquet",
+      "Timestamp": "2025-08-21T17:35:39.903154"
+    }
+  },
+  "Holt-Winters_Forecast": {
+    "4999a1c8": {
+      "Performance": {
+        "RMSE": 0.011603136342883071,
+        "MAPE": 4.8091042423709895
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "trend": "multiplicative",
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_Holt-Winters_Forecast_4999a1c8.parquet",
+      "Timestamp": "2025-08-21T17:35:39.910388"
+    }
+  },
+  "ARIMA_Forecast": {
+    "8e91214e": {
+      "Performance": {
+        "RMSE": 0.010925319969063495,
+        "MAPE": 4.133936147559704
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": true,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "stepwise_search": true,
+          "log_transform": true,
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_ARIMA_Forecast_8e91214e.parquet",
+      "Timestamp": "2025-08-21T17:35:39.914007"
+    }
+  },
+  "NeuralProphet_Forecast": {
+    "5d7264a0": {
+      "Performance": {
+        "RMSE": 0.01893410157961617,
+        "MAPE": 7.3758023233974
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "selected_regressors": [
+            "covid_flag",
+            "postCOVID"
+          ],
+          "add_regressors": true,
+          "n_lags": 0,
+          "changepoint_range_np": 0.8,
+          "trend_reg": 0.0
+        }
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_NeuralProphet_Forecast_5d7264a0.parquet",
+      "Timestamp": "2025-08-22T10:41:54.379727"
+    }
+  },
+  "Prophet_Forecast": {
+    "40ee53fe": {
+      "Performance": {
+        "RMSE": 0.015316487183393795,
+        "MAPE": 6.053977286033632
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "linear",
+          "cap": null,
+          "floor": null,
+          "seasonality_mode": "multiplicative",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "covid_flag",
+            "postCOVID"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.9,
+          "changepoint_prior_scale": 0.15
+        }
+      },
+      "Saved_Forecast": "CashPerActivePerSD_2019_Prophet_Forecast_40ee53fe.parquet",
+      "Timestamp": "2025-08-22T10:25:25.610741"
+    }
+  }
+}

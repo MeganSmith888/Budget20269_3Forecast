@@ -1,0 +1,10 @@
+streamlit
+pandas
+numpy==1.24.3
+plotly
+prophet
+statsmodels
+tbats
+pmdarima
+scikit-learn
+pyarrow  # For reading parquet

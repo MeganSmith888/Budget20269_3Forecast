@@ -1,0 +1,45 @@
+{
+  "Prophet_Forecast": {
+    "494c630d": {
+      "Performance": {
+        "RMSE": 159378.30076463844,
+        "MAPE": 15.885095479471593
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.01,
+          "exclude_first_year": true,
+          "exclude_first_2year": false,
+          "exclude_first_3year": false,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "linear",
+          "cap": null,
+          "floor": null,
+          "seasonality_mode": "additive",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "ActiveLimits_PerActive"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.9,
+          "changepoint_prior_scale": 0.15
+        }
+      },
+      "Saved_Forecast": "CashAdvanceTransferAmt_2020_Prophet_Forecast_494c630d.parquet",
+      "Timestamp": "2025-08-27T16:14:35.890455"
+    }
+  }
+}

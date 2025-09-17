@@ -1,0 +1,212 @@
+{
+  "NeuralProphet_Forecast": {
+    "7e3418a6": {
+      "Performance": {
+        "RMSE": 0.378221417544976,
+        "MAPE": 38.66131132491395
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "selected_regressors": [],
+          "add_regressors": false,
+          "n_lags": 0
+        }
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_NeuralProphet_Forecast_7e3418a6.parquet",
+      "Timestamp": "2025-08-19T00:21:58.883393"
+    }
+  },
+  "Naive_Forecast": {
+    "81440e31": {
+      "Performance": {
+        "RMSE": 0.3078272906032778,
+        "MAPE": 27.96489512211691
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_Naive_Forecast_81440e31.parquet",
+      "Timestamp": "2025-08-19T13:48:04.127359"
+    }
+  },
+  "SES_Forecast": {
+    "81440e31": {
+      "Performance": {
+        "RMSE": 0.21187502442500353,
+        "MAPE": 22.018292524749853
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_SES_Forecast_81440e31.parquet",
+      "Timestamp": "2025-08-19T13:48:04.186116"
+    }
+  },
+  "Holt_Forecast": {
+    "81440e31": {
+      "Performance": {
+        "RMSE": 0.3323453260925767,
+        "MAPE": 34.779669726007725
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_Holt_Forecast_81440e31.parquet",
+      "Timestamp": "2025-08-19T13:48:04.233515"
+    }
+  },
+  "Holt-Winters_Forecast": {
+    "644b1db1": {
+      "Performance": {
+        "RMSE": 0.1558218577824036,
+        "MAPE": 17.493332376840556
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "trend": "multiplicative",
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_Holt-Winters_Forecast_644b1db1.parquet",
+      "Timestamp": "2025-08-19T13:48:04.238236"
+    }
+  },
+  "ARIMA_Forecast": {
+    "e3fe1e19": {
+      "Performance": {
+        "RMSE": 0.12212418861478991,
+        "MAPE": 14.247155589490632
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "stepwise_search": true,
+          "log_transform": true,
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_ARIMA_Forecast_e3fe1e19.parquet",
+      "Timestamp": "2025-08-19T13:48:04.242897"
+    }
+  },
+  "Prophet_Forecast": {
+    "2205603c": {
+      "Performance": {
+        "RMSE": 0.36851689042600144,
+        "MAPE": 39.69626532247656
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "linear",
+          "cap": null,
+          "floor": null,
+          "seasonality_mode": "multiplicative",
+          "add_events": false,
+          "add_regressors": false,
+          "selected_regressors": [],
+          "selected_events": [],
+          "changepoint_range": 0.9,
+          "changepoint_prior_scale": 0.15
+        }
+      },
+      "Saved_Forecast": "OverlimitsPerActive_2021_Prophet_Forecast_2205603c.parquet",
+      "Timestamp": "2025-08-19T13:48:04.584773"
+    }
+  }
+}
