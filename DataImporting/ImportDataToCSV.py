@@ -53,6 +53,9 @@ for filename in os.listdir(input_path):
         # Format and sort
         df['Period'] = df['Period'].dt.strftime('%d-%b-%y')
         df = df.sort_values(by=['Dimension', 'Period'])
+        if metric in ['BTAwayPerLMBalance','BTAwayPerPMBalancePerSD', 'PaylessBTAwayPerPMBalancePerSD','PaylessBTAwayPerLMBalancePerSD']:
+            df['Metric'] = -df['Metric']
+
 
         # Save output to clean CSV directory
         output_path = os.path.join(clean_csv_path, f"{metric}.csv")

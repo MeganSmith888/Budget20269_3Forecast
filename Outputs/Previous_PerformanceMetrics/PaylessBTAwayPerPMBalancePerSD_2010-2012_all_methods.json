@@ -1,0 +1,178 @@
+{
+  "NeuralProphet_Forecast": {
+    "3a7ba9f7": {
+      "Performance": {
+        "RMSE": 0.00026862858726328035,
+        "MAPE": 5.290738331079373
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_first_2year": false,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "selected_regressors": [
+            "mpd_change"
+          ],
+          "add_regressors": true,
+          "n_lags": 0,
+          "changepoint_range_np": 0.8,
+          "trend_reg": 0.0
+        }
+      },
+      "Saved_Forecast": "PaylessBTAwayPerPMBalancePerSD_2010-2012_NeuralProphet_Forecast_3a7ba9f7.parquet",
+      "Timestamp": "2025-08-24T20:57:33.314150"
+    }
+  },
+  "Prophet_Forecast": {
+    "f7a4b325": {
+      "Performance": {
+        "RMSE": 0.00025169911298371904,
+        "MAPE": 5.066066753738776
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_first_2year": false,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "linear",
+          "cap": null,
+          "floor": null,
+          "seasonality_mode": "additive",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "mpd_change"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.7999999999999999,
+          "changepoint_prior_scale": 0.05000000000000002
+        }
+      },
+      "Saved_Forecast": "PaylessBTAwayPerPMBalancePerSD_2010-2012_Prophet_Forecast_f7a4b325.parquet",
+      "Timestamp": "2025-08-24T20:57:33.866671"
+    }
+  },
+  "Holt-Winters_Forecast": {
+    "14be27f3": {
+      "Performance": {
+        "RMSE": 0.00024366504218193525,
+        "MAPE": 4.655744737191904
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_first_2year": true,
+          "exclude_first_3year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "trend": "additive",
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "PaylessBTAwayPerPMBalancePerSD_2010-2012_Holt-Winters_Forecast_14be27f3.parquet",
+      "Timestamp": "2025-08-25T13:37:27.692618"
+    }
+  },
+  "ARIMA_Forecast": {
+    "689a949e": {
+      "Performance": {
+        "RMSE": 0.00024656540678232795,
+        "MAPE": 4.759421865054482
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_first_2year": true,
+          "exclude_first_3year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "stepwise_search": true,
+          "log_transform": true,
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "PaylessBTAwayPerPMBalancePerSD_2010-2012_ARIMA_Forecast_689a949e.parquet",
+      "Timestamp": "2025-08-25T13:37:27.695362"
+    }
+  },
+  "Holt_Forecast": {
+    "927a23d9": {
+      "Performance": {
+        "RMSE": 0.0006283242717935057,
+        "MAPE": 11.117248871838441
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_first_2year": true,
+          "exclude_first_3year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "PaylessBTAwayPerPMBalancePerSD_2010-2012_Holt_Forecast_927a23d9.parquet",
+      "Timestamp": "2025-08-25T13:37:27.721019"
+    }
+  }
+}

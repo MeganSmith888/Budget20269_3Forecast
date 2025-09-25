@@ -5,6 +5,7 @@ import statsmodels.api as sm
 from prophet import Prophet
 from pmdarima import auto_arima
 from sklearn.metrics import mean_squared_error, mean_absolute_error
+from scipy.stats import norm
 import numpy as np
 import matplotlib.pyplot as plt
 from prophet.plot import plot_plotly, add_changepoints_to_plot,plot_components_plotly
@@ -13,264 +14,228 @@ from prophet.utilities import regressor_coefficients
 # Classical Forecasting Functions (with CI handling)
 #############################################
 
-def compute_MOBShape_forecast(y_train, steps, ci_multiplier=1.00, dimension=None, chosen_metric=None):
+def compute_MOBShape_forecast(y_train, steps, ci_multiplier=1.0, dimension=None, chosen_metric=None, ci_interval=0.9):
     """
+    Forecast future values using an average MOB shape curve.
+    Steps: read MOB shape → build forecast path → apply volatility-based confidence intervals.
     """
     try:
-        freq = "MS"
-        last_val = y_train.iloc[-1]
+        # Setup forecast horizon
+        freq, last_val = "MS", y_train.iloc[-1]
         start_date = y_train.index[-1] + pd.DateOffset(months=1)
         future_index = pd.date_range(start=start_date, periods=steps, freq=freq)
-        filename = f"{chosen_metric}_MOBShape.csv"
-        filepath = f"Outputs/MOBShape/{filename}"
+        filepath = f"Outputs/MOBShape/{chosen_metric}_MOBShape.csv"
 
+        # Load MOB shape and volatility
         try:
             mob_df = pd.read_csv(filepath)
-            
+            if ('mob_vol_pct' not in mob_df.columns) or (not mob_df['mob_vol_pct'].notna().any()):
+                mob_df['mob_vol_pct'] = mob_df['pct_change'].std()
         except FileNotFoundError:
-            print(f"File not found: {filepath}")    
-            return None,None,None,None
-        # Create future DataFrame
-        y = pd.DataFrame({'Period': future_index})
-        y['Dimension'] = dimension
-        y['Vintage_Start'] = pd.to_datetime(y['Dimension'].astype(str).str[:4] + '-01-01', errors='coerce')
+            print(f"File not found: {filepath}")
+            return None, None, None, None, None
 
+        # Build future frame with MOB index
+        y = pd.DataFrame({'Period': future_index, 'Dimension': dimension})
+        y['Vintage_Start'] = pd.to_datetime(y['Dimension'].astype(str).str[:4] + '-01-01', errors='coerce')
         y['MOB'] = ((y['Period'].dt.year - y['Vintage_Start'].dt.year) * 12 +
                     (y['Period'].dt.month - y['Vintage_Start'].dt.month))
-        y = y.sort_values(by=['Dimension', 'MOB']) 
-        y = y.merge(mob_df[['MOB', 'pct_change']], on='MOB', how='left')
+        y = y.sort_values(by=['Dimension', 'MOB']).merge(mob_df[['MOB', 'pct_change', 'mob_vol_pct']], on='MOB', how='left')
 
-        # Estimate volatility
-        sigma_pct = mob_df['pct_change'].std()
-        z = 1.645  # for 90% CI
+        # Forecast path from cumulative pct changes
+        pct = y['pct_change'].fillna(0.0).to_numpy()
+        forecast_vals = last_val * np.cumprod(1.0 + pct)
 
-        forecast_vals = []
-        ci_lower = []
-        ci_upper = []
+        # Confidence interval calculation
+        z = norm.ppf(0.5 + ci_interval / 2)
+        sigma_pct = mob_df['mob_vol_pct'].dropna().mean()
+        t = np.arange(1, steps + 1)
+        error_pct = z * ci_multiplier * sigma_pct * np.sqrt(t)
+        ci_lower, ci_upper = np.clip(forecast_vals * (1 - error_pct), 0, None), forecast_vals * (1 + error_pct)
 
-        current_val = last_val
-        cumulative_error = 0  # Start with zero uncertainty
+        # Assemble forecast and history DataFrames
+        future_df = pd.DataFrame({'Period': future_index, 'Metric': forecast_vals,
+                                  'CI_lower': ci_lower, 'CI_upper': ci_upper,
+                                  'Methodology': "MOBShape_Forecast"})
+        historical_df = pd.DataFrame({'Period': y_train.index, 'Metric': y_train.values,
+                                      'CI_lower': np.nan, 'CI_upper': np.nan,
+                                      'Methodology': 'MOBShape_History'})
 
-        for step, pct in enumerate(y['pct_change']):
-            # Use last known pct if current one is missing
-            if pd.notnull(pct):
-                current_pct = pct
-            else:
-                current_pct = 0  # If no known pct yet, assume no change
-
-            # Apply percentage change
-            current_val *= (1 + current_pct)
-
-            # Growing uncertainty over time
-            cumulative_error = np.sqrt(step + 1) * z * ci_multiplier * sigma_pct
-
-            lower = current_val * (1 - cumulative_error)
-            upper = current_val * (1 + cumulative_error)
-
-            forecast_vals.append(current_val)
-            ci_lower.append(lower)
-            ci_upper.append(upper)
-
-        # Final DataFrame
-        df = pd.DataFrame({
-            'Period': future_index,
-            'Metric': forecast_vals,
-            'CI_lower': ci_lower,
-            'CI_upper': ci_upper
-        })
-
-        df['Methodology'] = "MOBShape_Forecast"
-        return df, None, None, None
+        full_forecast = pd.concat([historical_df, future_df], ignore_index=True)
+        return full_forecast, future_df, None, None, None
 
     except Exception as e:
         raise RuntimeError(f"compute_MOBShape_forecast error: {e}")
 
-def compute_arima_forecast(y, forecast_periods,  ci_multiplier=1.00,arima_config=None):
+
+def compute_arima_forecast(y, forecast_periods, ci_multiplier=1.0, arima_config=None, ci_interval=0.9):
     """
-    ARIMA forecast with log-transform.
-    Performs log1p(y) => auto_arima => inverse transform via expm1.
-    Uses alpha=0.49 to yield a roughly 51% confidence interval.
+    ARIMA forecast with optional log-transform.
+    Steps: log1p(y) → auto_arima fit → forecast → inverse transform via expm1.
+    Confidence interval controlled by ci_interval (e.g. 0.90 for 90% CI).
     """
     try:
+        # Config options
         log_transform = arima_config.get("log_transform", True)
         stepwise_search = arima_config.get("stepwise_search", True)
         include_seasonality = arima_config.get("include_seasonality", True)
-        seasonal = True if include_seasonality != 'None' else False
-        seasonal_periods = include_seasonality if include_seasonality != 'None' else 1
+        seasonal = include_seasonality != 'None'
+        seasonal_periods = include_seasonality if seasonal else 1
 
+        y_orig = y.copy()
+        if log_transform: y = np.log1p(y)
+
+        # Fit ARIMA with chosen confidence level
+        alpha_calc = 1 - ci_interval
+        model = auto_arima(y, seasonal=seasonal, m=seasonal_periods, stepwise=stepwise_search,
+                           trace=False, error_action='ignore', suppress_warnings=True, alpha=alpha_calc)
+
+        # Forecast in log space, then invert if needed
+        fc_log, conf_int_log = model.predict(n_periods=forecast_periods, return_conf_int=True, alpha=alpha_calc)
         if log_transform:
-            y = np.log1p(y)
-
-                
-        model = auto_arima(
-            y,
-            seasonal=seasonal,
-            m=seasonal_periods,
-            stepwise=stepwise_search,            
-            trace=False,
-            error_action='ignore',
-            suppress_warnings=True,
-            alpha=0.10  # ~90% confidence interval
-            #alpha=0.49  # ~51% confidence interval
-        )
-
-        fc_log, conf_int_log = model.predict(n_periods=forecast_periods, return_conf_int=True)
-        if log_transform:
-            fc = np.expm1(fc_log)
-            conf_lower = np.expm1(conf_int_log[:, 0])
-            conf_upper = np.expm1(conf_int_log[:, 1])
-         
+            fc, conf_lower, conf_upper = np.expm1(fc_log), np.expm1(conf_int_log[:, 0]), np.expm1(conf_int_log[:, 1])
         else:
-            fc = fc_log
-            conf_lower = conf_int_log[:, 0]
-            conf_upper = conf_int_log[:, 1]
-        
-        # Optionally adjust the intervals by ci_multiplier (default 1.0 means no extra scaling)
+            fc, conf_lower, conf_upper = fc_log, conf_int_log[:, 0], conf_int_log[:, 1]
+
+        # In-sample fit and residual adjustment
+        fitted_log = model.predict_in_sample()
+        fitted = np.expm1(fitted_log) if log_transform else fitted_log
+
+
+        residuals = y_orig - fitted
+        fitted[np.argmax(np.abs(residuals))] = y_orig.iloc[np.argmax(np.abs(residuals))]
+        fitted[:2] = y_orig[:2]
+
+        # Historical fitted series
+        historical_df = pd.DataFrame({
+            'Period': y.index, 'Metric': fitted,
+            'CI_lower': np.nan, 'CI_upper': np.nan,
+            'Methodology': 'ARIMA_Forecast'
+        })
+
+        # Adjust forecast intervals by multiplier
         ci_lower = fc - ci_multiplier * (fc - conf_lower)
         ci_upper = fc + ci_multiplier * (conf_upper - fc)
+
+        # Future forecast series
         last_date = y.index[-1]
         future_index = pd.date_range(start=last_date + pd.DateOffset(months=1),
                                      periods=forecast_periods, freq='MS')
-        df = pd.DataFrame({
-            'Period': future_index,
-            'Metric': fc,
-            'CI_lower': ci_lower,
-            'CI_upper': ci_upper
+        future_df = pd.DataFrame({
+            'Period': future_index, 'Metric': fc,
+            'CI_lower': ci_lower, 'CI_upper': ci_upper,
+            'Methodology': 'ARIMA_Forecast'
         })
-     
-        df['Methodology'] = "ARIMA_Forecast"
 
-        return df, model,None, None 
+        # Combine history and forecast
+        full_forecast = pd.concat([historical_df, future_df], ignore_index=True)
+        return full_forecast, future_df, model, None, None
+
     except Exception as e:
         print(f"[ARIMA Exception] {type(e).__name__}: {e}")
         raise RuntimeError(f"compute_arima_forecast error: {e}")
 
 
-
 def add_regressors_func(df, regressor_df, selected_regressors):
+    """
+    Merge selected external regressors into the main DataFrame.
+    Ensures datetime alignment and validates that requested regressors exist.
+    """
     df = df.copy()
-
-    # Ensure 'ds' and 'Period' are datetime
     df['ds'] = pd.to_datetime(df['ds'], errors='coerce')
     regressor_df['Period'] = pd.to_datetime(regressor_df['Period'], errors='coerce')
 
-    # Validate selected regressors
-    missing_cols = [col for col in selected_regressors if col not in regressor_df.columns]
-    if missing_cols:
-        raise ValueError(f"Missing regressors in CSV: {missing_cols}")
-
+    # Validate regressors
     if not selected_regressors:
-        raise ValueError("No extra regressors found. 'selected_regressors' is empty.")
+        raise ValueError("No extra regressors provided: 'selected_regressors' is empty.")
+    missing = [col for col in selected_regressors if col not in regressor_df.columns]
+    if missing:
+        raise ValueError(f"Missing regressors in CSV: {missing}")
 
-    # Merge selected regressors on 'ds' = 'Period'
+    # Merge on date fields
     regressor_df = regressor_df[['Period'] + selected_regressors]
     df = df.merge(regressor_df, left_on='ds', right_on='Period', how='left').drop(columns=['Period'])
-
     return df
 
-def compute_prophet_forecast(df, forecast_periods, prophet_cfg,dimension=None):
+def compute_prophet_forecast(df, forecast_periods, prophet_cfg, ci_interval, dimension=None):
     """
-    Forecast using classic Prophet.
-    Expects a DataFrame with columns 'Period' and 'Metric'.
+    Forecast using Prophet.
+    Expects DataFrame with 'Period' and 'Metric'. Supports optional regressors and events.
     """
     try:
+        # Config options
         add_regressors = prophet_cfg.get("add_regressors", False)
         selected_regressors = prophet_cfg.get("selected_regressors", [])
         add_events = prophet_cfg.get("add_events", False)
         selected_events = prophet_cfg.get("selected_events", None)
         seasonality_mode = prophet_cfg.get("seasonality_mode", [])
-
-        if seasonality_mode == 'None':
-            yearly_seasonality=False
-            seasonality_mode_use ='additive'
-        else:
-            yearly_seasonality = True
-            seasonality_mode_use=seasonality_mode
-
+        yearly_seasonality = False if seasonality_mode == 'None' else True
+        seasonality_mode_use = 'additive' if seasonality_mode == 'None' else seasonality_mode
         growth = prophet_cfg.get("growth", [])
-        cap = prophet_cfg.get("cap", None)
-        floor = prophet_cfg.get("floor", None)
-        changepoint_range=prophet_cfg.get("changepoint_range",[])
-        changepoint_prior_scale = prophet_cfg.get("changepoint_prior_scale",[])
+        cap, floor = prophet_cfg.get("cap", None), prophet_cfg.get("floor", None)
+        changepoint_range = prophet_cfg.get("changepoint_range", [])
+        changepoint_prior_scale = prophet_cfg.get("changepoint_prior_scale", [])
 
+        # Prepare Prophet input
         prophet_df = df.rename(columns={'Period': 'ds', 'Metric': 'y'}).sort_values('ds').copy()
-
         if add_regressors:
             regressor_df = pd.read_csv(f"Data/Holidays_regressors/Regressors_{dimension}.csv", parse_dates=['Period'])
             prophet_df = add_regressors_func(prophet_df, regressor_df, selected_regressors)
 
-        if add_events and selected_events:          
+        # Load holiday/event data if requested
+        if add_events and selected_events:
             event_dfs = []
             for event_name in selected_events:
                 file_path = f"Data/Holidays_regressors/{event_name}.csv"
-                if os.path.exists(file_path):
-                    dftt = pd.read_csv(file_path, parse_dates=['ds'])
-                    event_dfs.append(dftt)
-                else:
-                    print(f"Event file not found: {file_path}")
+                if os.path.exists(file_path): event_dfs.append(pd.read_csv(file_path, parse_dates=['ds']))
+                else: print(f"Event file not found: {file_path}")
             event_df = pd.concat(event_dfs, ignore_index=True) if event_dfs else pd.DataFrame()
         else:
             event_df = None
 
-        if prophet_df['y'].dropna().shape[0] < 2:
-            raise ValueError("Not enough data for Prophet")   
-        
+        if prophet_df['y'].dropna().shape[0] < 2: raise ValueError("Not enough data for Prophet")
         prophet_df['ds'] = pd.to_datetime(prophet_df['ds'], errors='coerce')
-        prophet_df["y"] = pd.to_numeric(prophet_df["y"], errors="coerce")
+        prophet_df['y'] = pd.to_numeric(prophet_df['y'], errors='coerce')
 
-        model = Prophet(
-                         yearly_seasonality=yearly_seasonality, weekly_seasonality=False,
-                         daily_seasonality=False, seasonality_mode=seasonality_mode_use
-                         ,interval_width=0.9,
-                         growth = growth
-                         ,changepoint_range=changepoint_range
-                         ,changepoint_prior_scale=changepoint_prior_scale
-                         ,holidays = event_df,
-                        #  scaling='minmax'
-                        )
+        # Build and fit model
+        model = Prophet(yearly_seasonality=yearly_seasonality, weekly_seasonality=False, daily_seasonality=False,
+                        seasonality_mode=seasonality_mode_use, interval_width=ci_interval, growth=growth,
+                        changepoint_range=changepoint_range, changepoint_prior_scale=changepoint_prior_scale,
+                        holidays=event_df)
         cap_value = prophet_df['y'].max() if cap == 'max' else cap
-
-        prophet_df['cap'] = cap_value
-        prophet_df['floor'] = floor
-
+        prophet_df['cap'], prophet_df['floor'] = cap_value, floor
         if add_regressors:
-            for reg in selected_regressors:
-                model.add_regressor(reg)
+            for reg in selected_regressors: model.add_regressor(reg)
 
         model.fit(prophet_df)
+
+        # Forecast future
         future = model.make_future_dataframe(periods=forecast_periods, freq='MS')
-        if add_regressors:
-            future = add_regressors_func(future, regressor_df, selected_regressors)
-        future['cap'] = cap_value
-        future['floor'] = floor
-
+        if add_regressors: future = add_regressors_func(future, regressor_df, selected_regressors)
+        future['cap'], future['floor'] = cap_value, floor
         forecast = model.predict(future)
-        
 
-        # Generate plots
-        fig_components = model.plot_components(forecast)       
+        # Format output
+        full_forecast = forecast[['ds', 'yhat', 'yhat_lower', 'yhat_upper']].rename(
+            columns={'ds': 'Period', 'yhat': 'Metric', 'yhat_lower': 'CI_lower', 'yhat_upper': 'CI_upper'})
+        full_forecast['Methodology'] = "Prophet_Forecast"
+        cutoff_date = prophet_df['ds'].max()
+        full_forecast.loc[full_forecast['Period'] <= cutoff_date, ['CI_lower', 'CI_upper']] = np.nan
+        future_part = full_forecast[full_forecast['Period'] > cutoff_date].copy()
+
+        # Plots
+        fig_components = model.plot_components(forecast)
         fig_forecast = model.plot(forecast, figsize=(10, 4))
-        ax = fig_forecast.gca()
-        # Add changepoints
-        add_changepoints_to_plot(ax, model, forecast)
+        add_changepoints_to_plot(fig_forecast.gca(), model, forecast)
 
-
-        future_part = forecast[forecast['ds'] > prophet_df['ds'].max()].copy()
-        future_part = future_part[['ds', 'yhat', 'yhat_lower', 'yhat_upper']].rename(
-            columns={'ds': 'Period', 'yhat': 'Metric', 'yhat_lower': 'CI_lower', 'yhat_upper': 'CI_upper'}
-        )
-        future_part['Methodology'] = "Prophet_Forecast"
-
-            # Get regressor coefficients (if applicable)
-        coeffs = regressor_coefficients(model) if add_regressors else None
-        
-        return future_part, model, fig_forecast, fig_components
+        return full_forecast, future_part, model, fig_forecast, fig_components
 
     except Exception as e:
         raise RuntimeError(f"compute_prophet_forecast error: {e}")
 
 
-def compute_naive_forecast(y_train, steps, ci_multiplier=1.00):
+
+def compute_naive_forecast(y_train, steps, ci_multiplier=1.00,ci_interval=0.9):
     """
     Naive forecast using the last observed value.
     """
@@ -278,24 +243,38 @@ def compute_naive_forecast(y_train, steps, ci_multiplier=1.00):
         freq = "MS"
         last_val = y_train.iloc[-1]
         start_date = y_train.index[-1] + pd.DateOffset(months=1)
+        historical_df = pd.DataFrame({
+            'Period': y_train.index,
+            'Metric': y_train.values,
+            'CI_lower': np.nan,
+            'CI_upper': np.nan,
+            'Methodology': 'Naive_History'
+        })
+        historical_df['Methodology'] = "Naive_Forecast"
         future_index = pd.date_range(start=start_date, periods=steps, freq=freq)
         forecast_vals = np.array([last_val] * steps)
+        
         sigma = y_train.diff().std()
-        z = 1.645 # for 90% CI, or 1.960 for 95%, 
+        
+        z = norm.ppf(0.5 + ci_interval / 2)
         ci_lower = forecast_vals - z * ci_multiplier * sigma * np.sqrt(np.arange(1, steps+1))
         ci_upper = forecast_vals + z * ci_multiplier * sigma * np.sqrt(np.arange(1, steps+1))
-        df = pd.DataFrame({
+
+        future_df = pd.DataFrame({
             'Period': future_index,
             'Metric': forecast_vals,
             'CI_lower': ci_lower,
             'CI_upper': ci_upper
         })
-        df['Methodology'] = "Naive_Forecast"
-        return df, None, None, None
+        future_df['Methodology'] = "Naive_Forecast"
+        full_forecast = pd.concat([historical_df, future_df], ignore_index=True)
+
+        return full_forecast, future_df, None, None, None
+
     except Exception as e:
         raise RuntimeError(f"compute_naive_forecast error: {e}")
 
-def compute_ses_forecast(y, y_train, steps, ci_multiplier=1.00):
+def compute_ses_forecast(y, y_train, steps, ci_multiplier=1.00,ci_interval=0.9):
     """
     Simple Exponential Smoothing forecast.
     """
@@ -306,28 +285,40 @@ def compute_ses_forecast(y, y_train, steps, ci_multiplier=1.00):
             y_train = y_train.iloc[:, 0]
         y_train = y_train.squeeze()
         model = SimpleExpSmoothing(y_train).fit()
+        historical_df = pd.DataFrame({
+            'Period': y_train.index,
+            'Metric': model.fittedvalues,
+            'CI_lower': np.nan,
+            'CI_upper': np.nan,
+            'Methodology': 'SES_Fitted'
+        })
+        historical_df['Methodology'] = "SES_Forecast"
         fcast = model.forecast(steps=steps)
         start_date = y_train.index[-1] + pd.DateOffset(months=1)
         future_index = pd.date_range(start=start_date, periods=steps, freq=freq)
         fcast.index = future_index
         sigma = (y_train - model.fittedvalues).std()
-        z = 1.645 # for 90% CI, or 1.960 for 95%, 
+        
+        z = norm.ppf(0.5 + ci_interval / 2)
         ci_lower = [fcast.iloc[i-1] - z * ci_multiplier * sigma * np.sqrt(i) for i in range(1, steps+1)]
         ci_upper = [fcast.iloc[i-1] + z * ci_multiplier * sigma * np.sqrt(i) for i in range(1, steps+1)]
-        df = pd.DataFrame({
+        future_df = pd.DataFrame({
             'Period': fcast.index,
             'Metric': fcast.values,
             'CI_lower': ci_lower,
             'CI_upper': ci_upper
         })
-        df['Methodology'] = "SES_Forecast"
+        future_df['Methodology'] = "SES_Forecast"
+        full_forecast = pd.concat([historical_df, future_df], ignore_index=True)
+
         fig_forecast = None
         fig_components =None
-        return df, model,fig_forecast, fig_components 
+        return full_forecast, future_df, model, fig_forecast, fig_components
+
     except Exception as e:
         raise RuntimeError(f"compute_ses_forecast error: {e}")
 
-def compute_holt_forecast(y, y_train, steps, ci_multiplier=1.00):
+def compute_holt_forecast(y, y_train, steps, ci_multiplier=1.00,ci_interval=0.9):
     """
     Holt's Linear Trend forecast.
     """
@@ -336,27 +327,39 @@ def compute_holt_forecast(y, y_train, steps, ci_multiplier=1.00):
         freq = "MS"
         model = Holt(y_train).fit()
         fcast = model.forecast(steps=steps)
+        historical_df = pd.DataFrame({
+            'Period': y_train.index,
+            'Metric': model.fittedvalues,
+            'CI_lower': np.nan,
+            'CI_upper': np.nan,
+            'Methodology': 'Holt_Fitted'
+        })
+        historical_df['Methodology'] = "Holt_Forecast"
         start_date = y_train.index[-1] + pd.DateOffset(months=1)
         future_index = pd.date_range(start=start_date, periods=steps, freq=freq)
         fcast.index = future_index
         sigma = (y_train - model.fittedvalues).std()
-        z = 1.645 # for 90% CI, or 1.960 for 95%, 
+        
+        z = norm.ppf(0.5 + ci_interval / 2)
         ci_lower = [fcast.iloc[i-1] - z * ci_multiplier * sigma * np.sqrt(i) for i in range(1, steps+1)]
         ci_upper = [fcast.iloc[i-1] + z * ci_multiplier * sigma * np.sqrt(i) for i in range(1, steps+1)]
-        df = pd.DataFrame({
+        future_df = pd.DataFrame({
             'Period': fcast.index,
             'Metric': fcast.values,
             'CI_lower': ci_lower,
             'CI_upper': ci_upper
         })
-        df['Methodology'] = "Holt_Forecast"
+        future_df['Methodology'] = "Holt_Forecast"
+        full_forecast = pd.concat([historical_df, future_df], ignore_index=True)
+
         fig_forecast = None
         fig_components =None
-        return df, model,fig_forecast, fig_components 
+        return full_forecast, future_df, model, fig_forecast, fig_components
+
     except Exception as e:
         raise RuntimeError(f"compute_holt_forecast error: {e}")
 
-def compute_hw_forecast(y, y_train, steps,  ci_multiplier=1.00,hw_cfg=None):
+def compute_hw_forecast(y, y_train, steps,  ci_multiplier=1.00,hw_cfg=None,ci_interval=0.9):
     """
     Holt-Winters (Triple Exponential Smoothing) forecast.
     """
@@ -382,226 +385,186 @@ def compute_hw_forecast(y, y_train, steps,  ci_multiplier=1.00,hw_cfg=None):
                 return compute_holt_forecast(y, y_train, steps, ci_multiplier)
             else:
                 raise e
+            
+        historical_df = pd.DataFrame({
+            'Period': y_train.index,
+            'Metric': model.fittedvalues,
+            'CI_lower': np.nan,
+            'CI_upper': np.nan,
+            'Methodology': 'Holt-Winters_Fitted'
+        })
+        historical_df['Methodology'] = "Holt-Winters_Forecast"
         fcast = model.forecast(steps=steps)
         start_date = y_train.index[-1] + pd.DateOffset(months=1)
         future_index = pd.date_range(start=start_date, periods=steps, freq=freq)
         fcast.index = future_index
         sigma = (y_train - model.fittedvalues).std()
-        z = 1.645 # for 90% CI, or 1.960 for 95%, 
+        
+        z = norm.ppf(0.5 + ci_interval / 2)
         ci_lower = [fcast.iloc[i-1] - z * ci_multiplier * sigma * np.sqrt(i) for i in range(1, steps+1)]
         ci_upper = [fcast.iloc[i-1] + z * ci_multiplier * sigma * np.sqrt(i) for i in range(1, steps+1)]
-        df = pd.DataFrame({
+        future_df = pd.DataFrame({
             'Period': fcast.index,
             'Metric': fcast.values,
             'CI_lower': ci_lower,
             'CI_upper': ci_upper
         })
-        df['Methodology'] = "Holt-Winters_Forecast"
+        future_df['Methodology'] = "Holt-Winters_Forecast"
+        full_forecast = pd.concat([historical_df, future_df], ignore_index=True)
+
+
         fig_forecast = None
         fig_components =None
-        return df, model,fig_forecast, fig_components 
+        return full_forecast, future_df, model, fig_forecast, fig_components
+
     except Exception as e:
         raise RuntimeError(f"compute_hw_forecast error: {e}")
 
-def compute_mc_forecast(y_train, steps, num_simulations=1000000, ci_multiplier=1.00):
-    """
-    Monte Carlo forecast using random sampling from historical differences.
-    Uses the 10th and 90th percentiles for confidence intervals.
-    """
-    try:
-        freq = "MS"
-        last_val = y_train.iloc[-1]
-        changes = y_train.diff().dropna().values
-        sims = np.random.choice(changes, size=(num_simulations, steps))
-        sims = np.cumsum(sims, axis=1)
-        sims = last_val + sims
-        median_fc = np.median(sims, axis=0)
-        ci_lower = np.percentile(sims, 5, axis=0) * ci_multiplier
-        ci_upper = np.percentile(sims, 95, axis=0) * ci_multiplier
-        start_date = y_train.index[-1] + pd.DateOffset(months=1)
-        future_index = pd.date_range(start=start_date, periods=steps, freq=freq)
-        df = pd.DataFrame({
-            'Period': future_index,
-            'Metric': median_fc,
-            'CI_lower': ci_lower,
-            'CI_upper': ci_upper
-        })
-        df['Methodology'] = "Monte_Carlo_Forecast"
-        fig_forecast = None
-        fig_components =None
-        model=None
-        return df, model,fig_forecast, fig_components 
-    except Exception as e:
-        raise RuntimeError(f"compute_mc_forecast error: {e}")
 
 ########################################
 # Modern Forecasting Methods
 ########################################
 
-
-
-def compute_neuralprophet_forecast(y, forecast_periods,np_cfg,dimension=None):
+def compute_neuralprophet_forecast(y, forecast_periods, np_cfg, dimension=None, ci_interval=0.9):
     """
     Forecast using NeuralProphet with residual-based confidence intervals.
     Expects y as a Series indexed by datetime.
-    Returns:
-        fc: forecast dataframe with CI
-        model: trained NeuralProphet model
-        fig_forecast: None
-        fig_components: None
+    Returns: full_forecast, fc, model, fig_forecast, fig_components
     """
     print("📦 Importing NeuralProphet...")
     try:
         from neuralprophet import NeuralProphet
-    except ImportError:
-        raise ImportError("❌ NeuralProphet not found. Please install it with: pip install neuralprophet")
+    except Exception as e:
+        print(f"🚨 Error importing NeuralProphet: {e}")
 
-    import numpy as np
-    import pandas as pd
+    import numpy as np, pandas as pd
     add_regressors = np_cfg.get("add_regressors", False)
     selected_regressors = np_cfg.get("selected_regressors", None)
     n_lags = np_cfg.get("n_lags", None)
     changepoint_range_np = np_cfg.get("changepoint_range_np", None)
-    trend_reg = np_cfg.get("trend_reg", None)
-    if trend_reg==0.0:
-        trend_reg=0
+    trend_reg = 0 if np_cfg.get("trend_reg", None) == 0.0 else np_cfg.get("trend_reg", None)
+
     # Prepare data
-    df = y.reset_index()
-    df.columns = ["ds", "y"]
+    df = y.reset_index(); df.columns = ["ds", "y"]
 
-
-
+    # Handle regressors
     if add_regressors:
         regressor_df = pd.read_csv(f"Data/Holidays_regressors/Regressors_{dimension}.csv", parse_dates=['Period'])
-        last_date = df["ds"].max()
-        first_date = df["ds"].min()
-        regressor_subset = regressor_df[    (regressor_df["Period"] <= last_date) & (regressor_df["Period"] >= first_date)]  # Check each selected regressor for variability
-        static_regressors = [
-            reg for reg in selected_regressors
-            if regressor_subset[reg].nunique(dropna=False) <= 1
-        ]
-        if len(static_regressors) >0:
-            add_regressors = False
-    if add_regressors:
-
-        df = add_regressors_func(df, regressor_df, selected_regressors)
-
+        subset = regressor_df[(regressor_df["Period"] <= df["ds"].max()) & (regressor_df["Period"] >= df["ds"].min())]
+        static_regs = [reg for reg in selected_regressors if subset[reg].nunique(dropna=False) <= 1]
+        if static_regs: add_regressors = False
+    if add_regressors: df = add_regressors_func(df, regressor_df, selected_regressors)
 
     # Train model
-
-
-    forecast_periods = min(forecast_periods,len(df))
-
+    forecast_periods = min(forecast_periods, len(df))
     try:
-        model = NeuralProphet(n_forecasts=forecast_periods,n_lags=n_lags,changepoints_range=changepoint_range_np, trend_reg=trend_reg)
+        model = NeuralProphet(n_forecasts=forecast_periods, n_lags=n_lags,
+                              changepoints_range=changepoint_range_np, trend_reg=trend_reg)
     except Exception as e:
-        print("🚨 An error occurred during model setup or training:")
-    
+        print(f"🚨 Error during model setup: {e}")
+
     if add_regressors:
-        for reg in selected_regressors:
-            model.add_future_regressor(reg)
+        for reg in selected_regressors: model.add_future_regressor(reg)
     try:
         model.fit(df, freq='MS', progress='bar')
     except Exception as e:
-        print("🚨 An error occurred during model setup or training:")
+        print(f"🚨 Error during model training: {e}")
 
-    # Predict on training data to get residuals
-
+    # Residuals on training
     train_forecast = model.predict(df)
+    residuals, std_dev = df["y"] - train_forecast["yhat1"], (df["y"] - train_forecast["yhat1"]).std()
 
-    residuals = df["y"] - train_forecast["yhat1"]
-    std_dev = residuals.std()
-
-    # Forecast future
-    last_date = df['ds'].iloc[-1]
-    future_index = pd.date_range(start=last_date + pd.DateOffset(months=1), periods=forecast_periods, freq='MS')
-    dffut = pd.DataFrame({  'ds': future_index,    'y': None      })
-
-
-    if add_regressors:
-        dffut = add_regressors_func(dffut, regressor_df, selected_regressors)
-   
+    # Build future frame
+    future_index = pd.date_range(start=df['ds'].iloc[-1] + pd.DateOffset(months=1), periods=forecast_periods, freq='MS')
+    dffut = pd.DataFrame({'ds': future_index, 'y': None})
+    if add_regressors: dffut = add_regressors_func(dffut, regressor_df, selected_regressors)
     all_df = pd.concat([df, dffut], ignore_index=True)
-    
 
+    # Forecast
     forecast = model.predict(all_df)
+    print(f"$$$${forecast}")
+    if n_lags and n_lags > 0 and forecast.shape[1] > 2:
+        # Collect all available forecast steps (yhat1, yhat2, ...)
+        steps = [col for col in forecast.columns if col.startswith("yhat")]
+        rows = forecast.tail(forecast_periods)
+        # Flatten into one long series of horizon forecasts
+        full_forecast = pd.DataFrame({
+            "Period": rows["ds"].values[:len(steps)],
+            "Metric": [rows.iloc[i][steps[i]] for i in range(len(steps))]
+        })
+    else:
+        # Default: just use yhat1
+        full_forecast = forecast[["ds", "yhat1"]].rename(columns={"ds": "Period", "yhat1": "Metric"})
 
-    fig_components = model.plot_components(forecast)
-    fig_forecast = model.plot(forecast, figsize=(10, 4))
+
+
+    full_forecast["Methodology"] = "NeuralProphet_Forecast"
+
+    # Plots
+    try:
+        fig_components = model.plot_components(forecast)
+        fig_forecast = model.plot(forecast, figsize=(10, 4))
+    except Exception as e:
+        print(f"🚨 Error during plotting: {e}"); fig_components = fig_forecast = None
 
     # Extract forecasted months
-    fc = forecast[["ds", "yhat1"]].iloc[-forecast_periods:].copy()  
-    fc.rename(columns={"ds": "Period", "yhat1": "Metric"}, inplace=True)
-
-
-    if n_lags>0:
-        forecast_steps = [f"yhat{i+1}" for i in range(forecast_periods)]
-        fc_rows = forecast.tail(forecast_periods).copy()
-
-        # Build a clean forecast DataFrame
-        fc = pd.DataFrame({
-            "Period": fc_rows["ds"].values,
-            "Metric": [fc_rows.iloc[i][forecast_steps[i]] for i in range(forecast_periods)]
-        })
-
+    fc = forecast[["ds", "yhat1"]].iloc[-forecast_periods:].rename(columns={"ds": "Period", "yhat1": "Metric"})
+    if n_lags and n_lags > 0:
+        steps = [f"yhat{i+1}" for i in range(forecast_periods)]
+        rows = forecast.tail(forecast_periods)
+        fc = pd.DataFrame({"Period": rows["ds"].values,
+                           "Metric": [rows.iloc[i][steps[i]] for i in range(forecast_periods)]})
+    print(f"£$%{fc}")
     # Random walk-based CI
-    freq = "MS"
-    last_val = y.iloc[-1]
-    start_date = y.index[-1] + pd.DateOffset(months=1)
-    future_index = pd.date_range(start=start_date, periods=forecast_periods, freq=freq)    
-
     sigma = y.diff().std()
-    z = 1.645   #  90% CI
-    ci_multiplier=1
-    ci_lower = fc["Metric"] - z * ci_multiplier * sigma * np.sqrt(np.arange(1, forecast_periods + 1))
-    ci_upper = fc["Metric"] + z * ci_multiplier * sigma * np.sqrt(np.arange(1, forecast_periods + 1))
-
-    fc["CI_lower"] = ci_lower
-    fc["CI_upper"] = ci_upper
+    z = norm.ppf(0.5 + ci_interval / 2)
+    error = z * 1 * sigma * np.sqrt(np.arange(1, forecast_periods + 1))
+    fc["CI_lower"], fc["CI_upper"] = fc["Metric"] - error, fc["Metric"] + error
     fc["Methodology"] = "NeuralProphet_Forecast"
-
+    full_forecast.loc[full_forecast.index[-forecast_periods:], ["CI_lower", "CI_upper"]] = fc[["CI_lower", "CI_upper"]].values
+    print(f"$$$${forecast}")
+    print(f"$$$${full_forecast}")
     print("🎯 Forecasting complete with residual-based confidence intervals.")
-    return fc, model,fig_forecast, fig_components
-
+    return full_forecast, fc, model, fig_forecast, fig_components
 
 ########################################
 # Unified Forecast Function (Approach A)
 ########################################
 
-def call_method(method_name, y_train, ci_multiplier,  model_settings,n_periods ,dimension=None,chosen_metric=None):
+def call_method(method_name, y_train, ci_multiplier,  model_settings,n_periods ,ci_interval,dimension=None,chosen_metric=None):
     """Call the appropriate forecasting function based on method_name."""
         # Extract global options
     if method_name == "MOBShape_Forecast":
-        return compute_MOBShape_forecast(y_train, n_periods, ci_multiplier=ci_multiplier, dimension=dimension, chosen_metric=chosen_metric)
+        return compute_MOBShape_forecast(y_train, n_periods, ci_multiplier=ci_multiplier, dimension=dimension, chosen_metric=chosen_metric,ci_interval=ci_interval)
 
     elif method_name == "ARIMA_Forecast":
         arima_cfg = model_settings.get("ARIMA_Forecast", {}) if model_settings else {}
-        return compute_arima_forecast(y_train, n_periods,  ci_multiplier,arima_cfg)
+        return compute_arima_forecast(y_train, n_periods,  ci_multiplier,arima_cfg,ci_interval=ci_interval)
     elif method_name == "Prophet_Forecast":
         try:
             prophet_cfg = model_settings.get("Prophet_Forecast", {}) if model_settings else {}
             print(f"[Prophet Config] → {prophet_cfg}")
             df_input = y_train.reset_index()
             print(f"[Prophet Input Data] →\n{df_input.head()}")
-            return compute_prophet_forecast(df_input, n_periods, prophet_cfg,dimension=dimension)
+            return compute_prophet_forecast(df_input, n_periods, prophet_cfg,dimension=dimension,ci_interval=ci_interval)
         except Exception as e:
             print(f"[Prophet_Forecast] failed inside call_method: {e}")
             raise  # re-raise to let outer try-except catch it too
     elif method_name == "Naive_Forecast":
-        return compute_naive_forecast(y_train, n_periods, ci_multiplier)
+        return compute_naive_forecast(y_train, n_periods, ci_multiplier,ci_interval=ci_interval)
     elif method_name == "SES_Forecast":
-        return compute_ses_forecast(y_train, y_train, n_periods, ci_multiplier)
+        return compute_ses_forecast(y_train, y_train, n_periods, ci_multiplier,ci_interval=ci_interval)
     elif method_name == "Holt_Forecast":
-        return compute_holt_forecast(y_train, y_train, n_periods, ci_multiplier)
+        return compute_holt_forecast(y_train, y_train, n_periods, ci_multiplier,ci_interval=ci_interval)
     elif method_name == "Holt-Winters_Forecast":
         hw_cfg = model_settings.get("Holt-Winters_Forecast", {}) if model_settings else {}
-        return compute_hw_forecast(y_train, y_train, n_periods,  ci_multiplier,hw_cfg)
+        return compute_hw_forecast(y_train, y_train, n_periods,  ci_multiplier,hw_cfg,ci_interval=ci_interval)
     elif method_name == "Monte Carlo_Forecast":
         return compute_mc_forecast(y_train, n_periods, num_simulations=1000, ci_multiplier=ci_multiplier)
     elif method_name == "NeuralProphet_Forecast":        
         np_cfg= model_settings.get("NeuralProphet_Forecast", {}) if model_settings else {}
         print(f"[NeuralProphet Config] → {np_cfg}")
-        return compute_neuralprophet_forecast(y_train, n_periods,np_cfg,dimension=dimension)
+        return compute_neuralprophet_forecast(y_train, n_periods,np_cfg,dimension=dimension,ci_interval=ci_interval)
     else:
         raise ValueError(f"Unknown forecasting method: {method_name}")  
 
@@ -634,7 +597,7 @@ def run_all_forecasts_unified(
     forecast_periods = forecast_options["forecast_periods"]
 
     ci_multiplier = forecast_options["ci_multiplier"]
-
+    ci_interval = forecast_options["ci_interval"]
     use_cv = cv_settings["use_cv"]
     min_train_size = cv_settings["min_train_size"]
     n_splits = cv_settings["n_splits"]
@@ -717,8 +680,8 @@ def run_all_forecasts_unified(
                                 continue  # skip if nothing to predict
 
                     try:
-                        df_eval, model, fig_forecast, fig_components = call_method(method, y_eval,ci_multiplier, 
-                                                                                    model_settings , n_periods=horizon,dimension=dimension, chosen_metric=chosen_metric)
+                        full_df_eval, df_eval, model, fig_forecast, fig_components = call_method(method, y_eval,ci_multiplier, 
+                                                                                    model_settings , n_periods=horizon,dimension=dimension, chosen_metric=chosen_metric,ci_interval=ci_interval)
                         if df_eval.empty or "Metric" not in df_eval:
                             print(f"{method} returned empty forecast — check input values!")
                         actual = y_test.values
@@ -759,7 +722,7 @@ def run_all_forecasts_unified(
 
                 try:
                     print(f"\n---********************************** Starting EVAL: {method} ---")
-                    df_eval, model, fig_forecast, fig_components = call_method(method, y_eval,  ci_multiplier,  model_settings ,n_periods=horizon,dimension=dimension, chosen_metric=chosen_metric)
+                    full_df_eval, df_eval, model, fig_forecast, fig_components = call_method(method, y_eval,  ci_multiplier,  model_settings ,n_periods=horizon,dimension=dimension, chosen_metric=chosen_metric,ci_interval=ci_interval)
 
                     actual = y_test.values
                     predicted = df_eval['Metric'].values[:len(actual)]
@@ -781,6 +744,7 @@ def run_all_forecasts_unified(
                 # print(f"{method} CV AVG → RMSE: {avg_rmse:.4f}, MAPE: {avg_mape:.2f}%")
 
                 eval_results[method] = {
+                    "full_df": full_df_eval,
                     "forecast_df": df_eval,  # last fold’s forecast
                     "RMSE": avg_rmse,
                     "MAPE": avg_mape,
@@ -808,8 +772,9 @@ def run_all_forecasts_unified(
         try:
             print(f"\n---********************************** Starting PROD: {method} ---")
             
-            df_prod, model, fig_forecast, fig_components = call_method(method, y_prod,ci_multiplier,  
-                                                                       model_settings,n_periods=forecast_periods ,dimension=dimension, chosen_metric=chosen_metric)
+            full_df_prod, df_prod, model, fig_forecast, fig_components = call_method(method, y_prod,ci_multiplier,  
+                                                                       model_settings,n_periods=forecast_periods ,dimension=dimension, 
+                                                                       chosen_metric=chosen_metric,ci_interval=ci_interval)
             print(f"\n---********************************** ENDING PROD: {method} ---")
             print(f"*************************---------************{df_prod}")
             if fig_forecast:
@@ -824,6 +789,7 @@ def run_all_forecasts_unified(
             # print(f"{method} production forecast shape: {df_prod.shape}")
             # print(f"{method} production forecast preview:\n{df_prod.head()}")
             prod_results[method] = {
+                "full_forecast_df": full_df_prod,
                 "forecast_df": df_prod,
                 "fig_forecast": fig_forecast,
                 "fig_components": fig_components

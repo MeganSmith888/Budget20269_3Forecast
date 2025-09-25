@@ -91,9 +91,10 @@ def plot_forecast_vs_actuals(actuals_df, forecast_df, title_str):
     )
     return fig
 
-def plot_multiple_forecasts(actuals_list, forecast_list, labels_list, title_str="Forecast vs Actuals",Metric = 'Metric', CI_upper = 'CI_upper',CI_lower = 'CI_lower'):
+def plot_multiple_forecasts(actuals_list, forecast_list, labels_list, title_str="Forecast vs Actuals",
+                            Metric = 'Metric', CI_upper = 'CI_upper',CI_lower = 'CI_lower',scatter_mode=False,dashed_forecast_lines = True):
     fig = go.Figure()
-    colors = ["blue", "green", "purple", "red", "orange", "brown"]
+    
     colors = ["#318EC3", "#4CC42B", "#6C439D", "#C0504D", "#F79646", "#897B30"]
     for i, (actuals_df, forecast_df, label) in enumerate(zip(actuals_list, forecast_list, labels_list)):
         if actuals_df is not None and not actuals_df.empty:
@@ -101,7 +102,8 @@ def plot_multiple_forecasts(actuals_list, forecast_list, labels_list, title_str=
             
             fig.add_trace(go.Scatter(
                 x=actuals_df["Period"], y=actuals_df[Metric],
-                mode="lines", name=f"{label} Actuals",
+                mode="markers" if scatter_mode else "lines",
+                name=f"{label} Actuals",
                 line=dict(width=2,color=colors[i % len(colors)])
             ))
 
@@ -109,7 +111,7 @@ def plot_multiple_forecasts(actuals_list, forecast_list, labels_list, title_str=
             fig.add_trace(go.Scatter(
                 x=forecast_df["Period"], y=forecast_df[Metric],
                 mode="lines", name=f"{label} Forecast",
-                line=dict(width=2, dash="dash",color=colors[i % len(colors)])
+                line=dict(width=2, dash="dash" if dashed_forecast_lines else "solid",color=colors[i % len(colors)])
             ))
             if {CI_lower, CI_upper}.issubset(forecast_df.columns):
                 fig.add_trace(go.Scatter(

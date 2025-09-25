@@ -143,7 +143,7 @@ log_dir = "logs/data_adjustments"
 event_folder = "Data/Holidays_regressors"
 figure_dir = os.path.join(output_directory, "Figures")
 MOBShape_dir = "Outputs/MOBShape"
-readin_fc_path = "Data/ReadInForecasts" 
+readin_fc_path = "Outputs/Previous_Forecasts" 
 os.makedirs(MOBShape_dir, exist_ok=True)
 
 
@@ -211,7 +211,8 @@ with st.sidebar:
     
     forecast_options = {
 
-        "forecast_periods": st.slider("Forecast periods (months):", 1, 65, 65, 1, key="slider_forecast_periods"),
+        "forecast_periods": st.slider("Forecast periods (months):", 1, 65, 64, 1, key="slider_forecast_periods"),
+        "ci_interval": st.number_input("Confidence Interval:", value=0.8, step=0.01, format="%.2f", key="ci"),
         "ci_multiplier": st.number_input("Confidence Interval Multiplier (90% by default):", value=1.00, step=0.01, format="%.2f", key="input_ci_multiplier"),
         "exclude_first_year": st.toggle("Exclude first year of vintage from model", value=True, key="exc_year"),
         "exclude_first_2year": st.toggle("Exclude first 2 years of vintage from model", value=False, key="exc_year2"),
@@ -354,7 +355,6 @@ with st.sidebar:
 ############################
 
 with tab_setup:
-
 
 
     st.header("🧹 Reset or Clear Forecasts")
@@ -529,8 +529,10 @@ with tab_allvintages:
 
 
     df_loaded_global['metric_norm'] = None  # Initialize column
+    # Control the anchor point and which periods contribute to the average shape:
     normalise_month = st.selectbox(    "Select month to normalise at:",    options=list(range(0, 48)),      index=12  )
     excludelastX_months = st.selectbox(    "Select dates to include in average shape",    options=['All', "2024 and earlier"],      index=0  )
+   
     # Group by Dimension and apply normalization
     def normalize_by_mob(group, mon = 24):
         reference_value = group.loc[group['MOB'] == mon, 'Metric']
@@ -555,8 +557,45 @@ with tab_allvintages:
     )
     average_by_mob['pct_change'] = average_by_mob['average_metric_norm'].pct_change()
     average_by_mob['normalised_month'] = normalise_month
-    
+    average_by_mob['excludelastX_months'] = excludelastX_months
 
+
+
+
+    df_curve = df_loaded_globalcut.merge(
+        average_by_mob[['MOB', 'pct_change']], on='MOB', how='left'
+    )
+
+    # Sort properly
+    df_curve = df_curve.sort_values(['Dimension', 'MOB'])
+
+    # Compute one-step expected using previous actual * (1+pct_change)
+    df_curve['expected_one_step'] = (
+        df_curve.groupby('Dimension')['Metric']
+                .shift(1) * (1 + df_curve['pct_change'])
+    )
+
+    # Residuals as percentage error
+    df_curve['residual_pct'] = (
+        (df_curve['Metric'] - df_curve['expected_one_step'])
+        / df_curve['expected_one_step']
+    )
+
+    # Drop rows where expected is missing (first MOB per Dimension)
+    df_curve_valid = df_curve.dropna(subset=['expected_one_step'])
+
+    # Now compute volatility of one-step errors by MOB
+    vol_by_mob_pct = (
+        df_curve_valid.groupby('MOB')['residual_pct']
+        .std()
+        .reset_index(name='mob_vol_pct')
+    )
+
+    # Merge back into average_by_mob
+    average_by_mob = average_by_mob.merge(vol_by_mob_pct, on='MOB', how='left')
+
+        
+    
 
     st.subheader(f"{st.session_state.selected_file} by month on book NORMALISED")
   
@@ -742,14 +781,11 @@ with tab_automatedrun:
                     st.write(f"Skipping dimension {d}: not enough data.")
                     continue
                 try:
-                    
-                    # model_settings = {
-                    #     "ARIMA_Forecast": st.session_state.arima_settings,
-                    #     "Prophet_Forecast": st.session_state.prophet_settings,
-                    #     "Holt-Winters_Forecast": st.session_state.holt_winters_settings                    
-                    # }
-                    
-                    forecast_options
+
+                    print(f"------------>{st.session_state.forecast_options}")
+                    print(f"------------>{st.session_state.model_settings}")
+                    print(f"------------>{st.session_state.cv_settings}")
+                    print(f"------------>{y_s}")
                     forecast_outputs = run_all_forecasts_unified(
                         y_s,
                         cv_settings=st.session_state.cv_settings,
@@ -794,7 +830,7 @@ with tab_automatedrun:
                     combined_metrics = {}               
                
                 for method, outc in eval_results.items():
-                    forecast_df = fc_all.get(method, {}).get("forecast_df")
+                    forecast_df = fc_all.get(method, {}).get("full_forecast_df")
                     eval_forecast_df = eval_results.get(method, {}).get("forecast_df")
                     rmse,mape = outc.get("RMSE"),outc.get("MAPE")
                     
@@ -1078,17 +1114,8 @@ with tab_viewadjust:
             "Variant_ID": cc.TextColumn("Variant_ID", width="small"),
             "MAPE": cc.NumberColumn("MAPE (%)", format="%.2f", width="small"),
             "RMSE": cc.NumberColumn("RMSE", format="%.4f", width="small"),
-            "exclude_first_year": cc.CheckboxColumn("Exclude First Year",width = 'small'),
-            "ARIMA logtransform": cc.CheckboxColumn("ARIMA logtransform",width = 'small'),
-            "ARIMA Stepwise": cc.CheckboxColumn("ARIMA Stepwise",width = 'small'),
-            "HW Trend type": cc.TextColumn("HW Trend type", width="small"),
-            "HW seasonality": cc.CheckboxColumn("HW seasonality",width = 'small'),
-            "changepoint_range": cc.NumberColumn("Changepoint Range", format="%.2f",width='small'),
-            "changepoint_prior_scale": cc.NumberColumn("Prior Scale", format="%.2f",width='small'),
-            "growth": cc.TextColumn("Growth Type", width="small"),
-            "seasonality_mode": cc.TextColumn("Seasonality", width="small"),
-            "selected_events": cc.TextColumn("Events", width="small"),
-            "selected_regressors": cc.TextColumn("Regressors", width="small"),
+            "Model Options": cc.TextColumn("Model Options", width="large"),
+            "Model Settings": cc.TextColumn("Model Settings", width="large"),
         },
         use_container_width=True,
         disabled=True,
@@ -1288,7 +1315,7 @@ with tabAGG:
         with open(registry_path, "r") as f:
             registry = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        st.error("Registry file not found or invalid.")
+        st.error("Registry file not found - Run Forecasts and Select Best")
         st.stop()
 
 # Transform registry dict into table-ready format
@@ -1299,40 +1326,26 @@ with tabAGG:
         if metric != st.session_state.selected_file :
             continue  #  Skip rows that don't match
 
-        row = {
-            
+        row = {            
             "Dimension": dimension,
             "Chosen Method": values.get("Selection_Method"),
             "Selection_Rationale": values.get("Selection_Rationale"),         
             "Selected Model": values.get("Selected_Model"),
-            # "Selected Variant": values.get("Selected_Variant"),
-     
+            # "Selected Variant": values.get("Selected_Variant"),    
             "MAPE": values.get("MAPE"), 
             "RMSE": values.get("RMSE"),   
-
-
             "Model Options": ", ".join(f"{k}: {v}" for k, v in values["Settings"]["Model Options"].items()),
-            "Model Settings": ", ".join(f"{k}: {v}" for k, v in values["Settings"]["Forecast Options"].items()),
-
-            
+            "Model Settings": ", ".join(f"{k}: {v}" for k, v in values["Settings"]["Forecast Options"].items()),            
         }
         rows.append(row)
 
     summary_df = pd.DataFrame(rows)
     summary_df = summary_df[~summary_df["Dimension"].isin(["2024", "2025"])]
     summary_df["MAPE"] = summary_df["MAPE"].round(2)
-  
-
     summary_df["RMSE"] = summary_df["RMSE"].apply(lambda x: round(x, -int(np.floor(np.log10(abs(x)))) + 1) if x != 0 else 0)
 
 
-    # summary_df["selected_events"] = summary_df["selected_events"].apply(lambda x: ", ".join(map(str, x)) if isinstance(x, list) else str(x))
-    # summary_df["selected_regressors"] = summary_df["selected_regressors"].apply(lambda x: ", ".join(map(str, x)) if isinstance(x, list) else str(x))
-
-
-    
-    import streamlit as st
-    import streamlit.column_config as cc
+     
     st.header(f"Final Forecast Summary")
     st.write("Use sidebar to select metric to view")
     st.subheader(f"{metric_raw_name} ")
@@ -1344,11 +1357,9 @@ with tabAGG:
             "Selection_Rationale": cc.TextColumn("Rationale", width="small"),
             "Selected Model": cc.TextColumn("Model", width="medium"),
             "MAPE": cc.NumberColumn("MAPE (%)", format="%.2f", width="small"),
-            "RMSE": cc.NumberColumn("RMSE",  width="small"),
-   
-
-            "Model Settings": cc.TextColumn("Model Settings", width="small"),
-            "Model Options": cc.TextColumn("Model Options", width="small"),
+            "RMSE": cc.NumberColumn("RMSE",  width="small"),   
+            "Model Settings": cc.TextColumn("Model Settings", width="large"),
+            "Model Options": cc.TextColumn("Model Options", width="large"),
         },
         use_container_width=True,
         disabled=True,
@@ -1366,15 +1377,17 @@ with tabAGG:
         st.info(f"No final forecasts found for `{st.session_state.selected_file}`.")
 
     # Read in 5+7 Forecast
-    file_path = os.path.join(readin_fc_path, f"{st.session_state.selected_file}_FinalForecast.parquet")
+    file_path = os.path.join(readin_fc_path, f"{st.session_state.selected_file}_{st.session_state.selected_vintage}_Final.parquet")
     
     if os.path.exists(file_path):
         dfprev = pd.read_parquet(file_path)
         dfprev['Period'] = pd.to_datetime(dfprev['Period'], errors="coerce")
-        dfprev_plot = dfprev[dfprev['Vintage'] == st.session_state.selected_vintage].copy()
+        
     else:
         dfprev = None
-        dfprev_plot = None
+    
+    
+    
     
 
     actuals_df_plot = df_loaded_global[df_loaded_global['Dimension'] == st.session_state.selected_vintage].copy()
@@ -1382,7 +1395,7 @@ with tabAGG:
     st.write("Use side bar to select individual vintage to view")
     fig_combined = plot_multiple_forecasts(
     actuals_list=[actuals_df_plot, None,None],
-    forecast_list=[None, dfprev_plot,df_selectedforecast],
+    forecast_list=[None, dfprev,df_selectedforecast],
     labels_list=["Actual", "5+7 Forecast","Current Forecast"],title_str = f"{metric_raw_name} - {st.session_state.selected_vintage}")
 
     st.plotly_chart(fig_combined, use_container_width=True)
@@ -1403,13 +1416,11 @@ with tabAGG:
     
     
     
-    _backbook = aggregate_book(backbook_dims,selected_metric,finalforecast_dir,weighting_var, aggmethod)
-    _middlebook = aggregate_book(middlebook_dims,selected_metric,finalforecast_dir,weighting_var, aggmethod)
-    _total = aggregate_book(    totalexcfront_dims,selected_metric,finalforecast_dir,weighting_var, aggmethod) 
+    _backbook = aggregate_book(backbook_dims,selected_metric,finalforecast_dir,weighting_var, aggmethod,all_parquets)
+    _middlebook = aggregate_book(middlebook_dims,selected_metric,finalforecast_dir,weighting_var, aggmethod,all_parquets)
+    _total = aggregate_book(    totalexcfront_dims,selected_metric,finalforecast_dir,weighting_var, aggmethod,all_parquets) 
     
  
-
-
     _backbook_act = aggregate_book_actuals(backbook_dims,df_loaded_global,weighting_var,aggmethod,all_parquets)
     _middlebook_act = aggregate_book_actuals(middlebook_dims,df_loaded_global,weighting_var,aggmethod,all_parquets)
     _total_act = aggregate_book_actuals(totalexcfront_dims,df_loaded_global,weighting_var,aggmethod,all_parquets)
@@ -1427,7 +1438,7 @@ with tabAGG:
     _backbook_p=compute_spend_days(_backbook_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = '5+7Forecast', book = 'Legacybook')
     _middlebook_p=compute_spend_days(_middlebook_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = '5+7Forecast', book = 'Middlebook')
     _total_p=compute_spend_days(_total_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = '5+7Forecast', book = 'TotalBackbook') 
-          
+    _total
     
     
     # List of datasets
@@ -1442,7 +1453,7 @@ with tabAGG:
         "Period", "Metric", "Weight", "spend_days",
         "Metric_month", "Metric_month_total", "datatype", "book","MetricName"
     ]
-
+    
     # Filter and concatenate
     combined_df = pd.concat([df[columns_to_keep] for df in datasets], ignore_index=True)
     combined_df["Period"] = pd.to_datetime(combined_df["Period"]).dt.strftime("%Y-%m-%d")
@@ -1479,21 +1490,27 @@ with tabAGG:
         
 
 
-#     fig_combined = plot_multiple_forecasts(
-#     actuals_list=[_backbook_act, _middlebook_act,_total_act],
-#     forecast_list=[_backbook, _middlebook,_total],
-#     labels_list=["Backbook", "Middlebook","Total Back + Middle"]
-# )
 
-#     st.plotly_chart(fig_combined, use_container_width=True)
 
     fig_combined = plot_multiple_forecasts(
-    actuals_list=[_backbook_act, _middlebook_act,_total_act,None,None,None],
+    actuals_list=[_backbook_act, _middlebook_act,None,None],
     forecast_list=[_backbook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), _middlebook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"),
-                   _total.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), 
-                   _backbook_p, _middlebook_p,_total_p],
-    labels_list=["Backbook", "Middlebook","Total Back + Middle","BB 5 + 7","MB 5 + 7","Total 5 + 7"],
+                   _backbook_p, _middlebook_p],
+    labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7"],
     title_str = metric_raw_name
+)
+
+    st.plotly_chart(fig_combined, use_container_width=True,key = 'spenfsddays')
+
+
+
+    fig_combined = plot_multiple_forecasts(
+    actuals_list=[_backbook_act, _middlebook_act,None,None],
+    forecast_list=[_backbook, _middlebook,
+                    
+                   _backbook_p, _middlebook_p],
+    labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7"],
+    title_str = metric_raw_name,scatter_mode=False,dashed_forecast_lines = True
 )
 
     st.plotly_chart(fig_combined, use_container_width=True)
@@ -1501,28 +1518,72 @@ with tabAGG:
     if         spend_days:
  
         fig_combined = plot_multiple_forecasts(
-        actuals_list=[_backbook_act, _middlebook_act,_total_act,None,None,None],
+        actuals_list=[_backbook_act, _middlebook_act,None,None],
         forecast_list=[_backbook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), _middlebook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"),
-                    _total.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), 
+                     
                     _backbook_p, _middlebook_p,_total_p],
-        labels_list=["Backbook", "Middlebook","Total Back + Middle","BB 5 + 7","MB 5 + 7","Total 5 + 7"],
+        labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7"],
         Metric = 'Metric_month', CI_upper = 'CI_upper',CI_lower = 'CI_lower',
-        title_str = metric_month_name
+        title_str = metric_month_name,
+        scatter_mode=False,dashed_forecast_lines = True
     )
 
         st.plotly_chart(fig_combined, use_container_width=True,key = 'spenddays')
+
+        fig_combined = plot_multiple_forecasts(
+        actuals_list=[_backbook_act, _middlebook_act,None,None],
+        forecast_list=[_backbook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), _middlebook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"),
+                     
+                    _backbook_p, _middlebook_p,_total_p],
+        labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7"],
+        Metric = 'Metric_month', CI_upper = 'CI_upper',CI_lower = 'CI_lower',
+        title_str = metric_month_name,
+        scatter_mode=True,dashed_forecast_lines = False
+    )
+
+        st.plotly_chart(fig_combined, use_container_width=True,key = 'spdfasfdnddays')       
+        
+
+        fig_combined = plot_multiple_forecasts(
+        actuals_list=[_backbook_act, _middlebook_act,None,None],
+        forecast_list=[_backbook, _middlebook,
+                    _backbook_p, _middlebook_p],
+        labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7"],
+        Metric = 'Metric_month', CI_upper = 'CI_upper_month',CI_lower = 'CI_lower_month',
+        title_str = metric_month_name,
+        scatter_mode=False,dashed_forecast_lines = True
+    )
+
+        st.plotly_chart(fig_combined, use_container_width=True,key = 'spendudays')
 
     if     weighting_var != 'None':
     
 
         fig_combined = plot_multiple_forecasts(
-        actuals_list=[_backbook_act, _middlebook_act,_total_act,None,None,None],
-        forecast_list=[_backbook.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"), _middlebook.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"),
-                    _total.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"), 
-                    _backbook_p, _middlebook_p,_total_p],
-        labels_list=["Backbook", "Middlebook","Total Back + Middle","BB 5 + 7","MB 5 + 7","Total 5 + 7"],
+        actuals_list=[_backbook_act, _middlebook_act,None,None],
+        forecast_list=[_backbook.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"), 
+                       _middlebook.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"),
+                                         _backbook_p, _middlebook_p,_total_p],
+        labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7",],
         Metric = 'Metric_month_total', CI_upper = 'CI_upper_month_total',CI_lower = 'CI_lower_month_total',
-        title_str = metric_total_name
+        title_str = metric_total_name,
+        scatter_mode=False,dashed_forecast_lines = True
     )
 
         st.plotly_chart(fig_combined, use_container_width=True,key = 'permonthtotal')
+
+    if     weighting_var != 'None':
+    
+
+        fig_combined = plot_multiple_forecasts(
+        actuals_list=[_backbook_act, _middlebook_act,
+                      None,None],
+        forecast_list=[_backbook, _middlebook ,
+                    _backbook_p, _middlebook_p],
+        labels_list=["Backbook", "Middlebook","BB 5 + 7","MB 5 + 7"],
+        Metric = 'Metric_month_total', CI_upper = 'CI_upper_month_total',CI_lower = 'CI_lower_month_total',
+        title_str = metric_total_name,
+        scatter_mode=False,dashed_forecast_lines = True
+    )
+
+        st.plotly_chart(fig_combined, use_container_width=True,key = 'permojnthtotal')

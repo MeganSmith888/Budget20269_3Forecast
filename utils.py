@@ -18,7 +18,7 @@ def check_numpy_version(required_version="1.24.3"):
         raise EnvironmentError(
             f"This application requires numpy=={required_version}. You are using numpy=={np.__version__}."
         )
-check_numpy_version(required_version="1.24.3")
+#check_numpy_version(required_version="1.24.3")
 def monkey_patch_sklearn():
     """
     Some versions of scikit-learn changed 'force_all_finite' to 'ensure_all_finite'.
@@ -119,11 +119,13 @@ def apply_clipping(df_forecast, last_val, min_pct, max_pct):
 
 
     # Step 2: Define aggregation function
-def aggregate_book(dim_list,selected_metric,finalforecast_dir,weighting_var, aggmethod):
+def aggregate_book(dim_list,selected_metric,finalforecast_dir,weighting_var, aggmethod,all_parquets):
     
     combined_df = pd.DataFrame(columns=["Period", "Metric", "CI_lower", "CI_upper"])
     for dim in dim_list:
         forecast_path = os.path.join(finalforecast_dir, f"{selected_metric}_{dim}_Final.parquet")
+
+
 
         if not os.path.exists(forecast_path):
             print(f"Forecast file not found for dimension: {dim}")
@@ -131,7 +133,22 @@ def aggregate_book(dim_list,selected_metric,finalforecast_dir,weighting_var, agg
             continue
 
         df = pd.read_parquet(forecast_path)[["Period", "Metric", "CI_lower", "CI_upper"]]
+        
+        df_loaded_global = all_parquets.get(selected_metric)
+        actual = df_loaded_global[df_loaded_global["Dimension"] == dim][["Period", "Metric"]].copy()
+        df["Period"] = pd.to_datetime(df["Period"], errors="coerce")
+        df = df.sort_values("Period")
 
+        # Merge on Period using outer join
+        df = pd.merge(actual, df, on="Period", how="outer", suffixes=("_actual", ""))
+
+        # Prefer Metric from df over actual
+        df["Metric"] = df["Metric"].combine_first(df["Metric_actual"])
+
+        # Drop the backup column
+        df.drop(columns=["Metric_actual"], inplace=True)
+
+        
         # If weighting is required, load and merge
         if weighting_var != "None":
             weighting_path = os.path.join(finalforecast_dir, f"{weighting_var}_{dim}_Final.parquet")
@@ -141,14 +158,29 @@ def aggregate_book(dim_list,selected_metric,finalforecast_dir,weighting_var, agg
                 df["Weight"] = 1
             else:
                 df_weighting = pd.read_parquet(weighting_path)[["Period", "Metric"]].rename(columns={"Metric": "Weight"})
+                
+                df_loaded_global = all_parquets.get(weighting_var)
+                # Prepare actualweight
+                actualweight = df_loaded_global[df_loaded_global["Dimension"] == dim][["Period", "Metric"]].copy()
+                actualweight = actualweight.rename(columns={"Metric": "Weight"})
                 df = pd.merge(df, df_weighting, on="Period", how="left")
+
+                # Merge actualweight to fill missing weights
+                df = pd.merge(df, actualweight, on="Period", how="left", suffixes=("", "_actual"))
+
+                # Fill missing weights from actualweight
+                df["Weight"] = df["Weight"].combine_first(df["Weight_actual"])
+
+                # Drop the backup column
+                df.drop(columns=["Weight_actual"], inplace=True)
+         
         else:
             df["Weight"] = 1
-
+        
 
         combined_df = pd.concat([combined_df, df], ignore_index=True)
-      
-    # aggregated_df = combin÷ed_df.groupby(["Period"], as_index=False).sum()
+    
+  
     if   aggmethod == 'sum':
         aggregated_df = combined_df.groupby("Period", as_index=False).sum()
     else:
@@ -201,13 +233,14 @@ def aggregate_prev_forecasts(dim_list,selected_metric,readin_fc_path,weighting_v
     
     combined_df = pd.DataFrame(columns=["Period", "Metric"])
     for dim in dim_list:
-        forecast_path = os.path.join(readin_fc_path, f"{selected_metric}_FinalForecast.parquet")
+        forecast_path = os.path.join(readin_fc_path, f"{selected_metric}_{dim}_Final.parquet")
   
         if not os.path.exists(forecast_path):
-            print(f"Forecast file not found for dimension: {dim}")
+            print(f"Forecast file not found for dimension: {dim}________{forecast_path}")
             continue
 
-        df = pd.read_parquet(forecast_path)[["Period", "Metric",'Vintage']]
+        df = pd.read_parquet(forecast_path)[["Period", "Metric"]]
+        df['Vintage']=dim
         df['Period'] = pd.to_datetime(df['Period'], errors="coerce")
         df = df[df['Vintage'] == dim].copy()
     
@@ -215,19 +248,20 @@ def aggregate_prev_forecasts(dim_list,selected_metric,readin_fc_path,weighting_v
 
         # If weighting is required, load and merge
         if weighting_var != "None":
-            weighting_path = os.path.join(readin_fc_path, f"{weighting_var}_FinalForecast.parquet")
+            weighting_path = os.path.join(readin_fc_path, f"{weighting_var}_{dim}_Final.parquet")
             
         
 
             if not os.path.exists(weighting_path):
-                print(f"Weighting file not found---------------------------: {weighting_var}_FinalForecast.parquet")
+                print(f"Weighting file not found---------------------------: {weighting_var}_{dim}_Final.parquet")
                 
             else:
-
-                df_weighting = pd.read_parquet(weighting_path)[["Period", "Metric",'Vintage']]
+                
+                df_weighting = pd.read_parquet(weighting_path)[["Period", "Metric"]]
+                df_weighting['Vintage']=dim
                 df_weighting['Period'] = pd.to_datetime(df_weighting['Period'], errors="coerce")
                 df_weighting = df_weighting[df_weighting['Vintage'] == dim].copy()    
-
+               
                 df_weighting = df_weighting[["Period", "Metric"]].rename(columns={"Metric": "Weight"})
                 df = pd.merge(df[["Period","Metric"]], df_weighting, on="Period", how="left")
         else:
@@ -235,7 +269,7 @@ def aggregate_prev_forecasts(dim_list,selected_metric,readin_fc_path,weighting_v
 
 
         combined_df = pd.concat([combined_df, df], ignore_index=True)
-
+        
     # if "Weight" not in combined_df.columns:
     #     combined_df["Weight"] = 1
     # aggregated_df = combin÷ed_df.groupby(["Period"], as_index=False).sum()

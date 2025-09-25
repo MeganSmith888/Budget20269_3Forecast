@@ -1,0 +1,308 @@
+{
+  "Naive_Forecast": {
+    "319461cb": {
+      "Performance": {
+        "RMSE": 0.029801551424076846,
+        "MAPE": 11.09612854686954
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_Naive_Forecast_319461cb.parquet",
+      "Timestamp": "2025-08-19T21:13:30.135199"
+    }
+  },
+  "SES_Forecast": {
+    "319461cb": {
+      "Performance": {
+        "RMSE": 0.029801551430722596,
+        "MAPE": 11.096128534778481
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_SES_Forecast_319461cb.parquet",
+      "Timestamp": "2025-08-19T21:13:30.182264"
+    }
+  },
+  "Holt_Forecast": {
+    "319461cb": {
+      "Performance": {
+        "RMSE": 0.049802259105995186,
+        "MAPE": 18.85447960225136
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {}
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_Holt_Forecast_319461cb.parquet",
+      "Timestamp": "2025-08-19T21:13:30.195023"
+    }
+  },
+  "Holt-Winters_Forecast": {
+    "7a2e0481": {
+      "Performance": {
+        "RMSE": 0.057869954102749165,
+        "MAPE": 22.018338510778424
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "trend": "multiplicative",
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_Holt-Winters_Forecast_7a2e0481.parquet",
+      "Timestamp": "2025-08-19T21:13:30.198785"
+    }
+  },
+  "ARIMA_Forecast": {
+    "25b06d71": {
+      "Performance": {
+        "RMSE": 0.029801551424076846,
+        "MAPE": 11.096128546869544
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "stepwise_search": true,
+          "log_transform": true,
+          "include_seasonality": 12
+        }
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_ARIMA_Forecast_25b06d71.parquet",
+      "Timestamp": "2025-08-19T21:13:30.203000"
+    }
+  },
+  "Prophet_Forecast": {
+    "ad1dac97": {
+      "Performance": {
+        "RMSE": 0.04466030889972845,
+        "MAPE": 17.07489203402737
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "logistic",
+          "cap": "max",
+          "floor": 0.0,
+          "seasonality_mode": "additive",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "MTsApp22",
+            "PromoMTs"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.9,
+          "changepoint_prior_scale": 0.15
+        }
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_Prophet_Forecast_ad1dac97.parquet",
+      "Timestamp": "2025-08-20T14:38:02.331013"
+    },
+    "f4704fc8": {
+      "Performance": {
+        "RMSE": 0.04515448830712072,
+        "MAPE": 17.303503884525156
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "logistic",
+          "cap": "max",
+          "floor": 0.0,
+          "seasonality_mode": "additive",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "MTsApp22",
+            "PromoMTs"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.9500000000000001,
+          "changepoint_prior_scale": 0.25
+        }
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_Prophet_Forecast_f4704fc8.parquet",
+      "Timestamp": "2025-08-20T15:22:55.918356"
+    },
+    "97193747": {
+      "Performance": {
+        "RMSE": 0.06184735262025202,
+        "MAPE": 27.768422959822765
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "latest 12 month actuals"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "growth": "linear",
+          "cap": null,
+          "floor": null,
+          "seasonality_mode": "multiplicative",
+          "add_events": false,
+          "add_regressors": true,
+          "selected_regressors": [
+            "PromoMTs",
+            "MTsApp22"
+          ],
+          "selected_events": [],
+          "changepoint_range": 0.7999999999999999,
+          "changepoint_prior_scale": 0.04999999999999999
+        }
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_Prophet_Forecast_97193747.parquet",
+      "Timestamp": "2025-08-22T13:53:52.080236"
+    }
+  },
+  "NeuralProphet_Forecast": {
+    "aaf807b6": {
+      "Performance": {
+        "RMSE": 0.14561976042109445,
+        "MAPE": 61.72666007976741
+      },
+      "Settings": {
+        "Forecast Options": {
+          "forecast_periods": 65,
+          "ci_multiplier": 1.0,
+          "exclude_first_year": true,
+          "exclude_pre2020": false,
+          "eval_window": "80-20 Split"
+        },
+        "CV Settings": {
+          "use_cv": false,
+          "min_train_size": null,
+          "n_splits": null,
+          "use_fixed_window": null,
+          "use_fixed_horizon": null,
+          "forecast_horizon": null
+        },
+        "Model Options": {
+          "selected_regressors": [
+            "MTsApp22",
+            "PromoMTs"
+          ],
+          "add_regressors": true,
+          "n_lags": 0,
+          "changepoint_range_np": 0.8,
+          "trend_reg": 0.0
+        }
+      },
+      "Saved_Forecast": "TransferPerActivePerSD_2013_NeuralProphet_Forecast_aaf807b6.parquet",
+      "Timestamp": "2025-08-20T14:56:13.145826"
+    }
+  }
+}
