@@ -119,7 +119,7 @@ def plot_multiple_forecasts(actuals_list, forecast_list, labels_list, title_str=
                     y=list(forecast_df[CI_lower]) + list(forecast_df[CI_upper][::-1]),
                     fill="toself", fillcolor="rgba(44,43,117,0.1)",
                     line=dict(color="rgba(255,255,255,0)"), hoverinfo="skip",
-                    showlegend=True, name=f"{label} CI"
+                    showlegend=True, name=f"{label} 80% CI"
                 ))
 
     fig.update_layout(

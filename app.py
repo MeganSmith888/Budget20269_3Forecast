@@ -1428,17 +1428,17 @@ with tabAGG:
 
     spend_days = metric_config.get(selected_metric, {}).get("SpendDays", None)
 
-    
+    prev_forecast = "8+4"
     _backbook_act=compute_spend_days(_backbook_act,selected_metric,spend_days,weighting_var,date = 'Period',datatype = 'Actuals', book = 'Legacybook')
     _middlebook_act=compute_spend_days(_middlebook_act,selected_metric,spend_days,weighting_var,date = 'Period',datatype = 'Actuals', book = 'Middlebook')
     _total_act=compute_spend_days(_total_act,selected_metric,spend_days,weighting_var,date = 'Period',datatype = 'Actuals', book = 'TotalBackbook')
     _backbook=compute_spend_days(_backbook,selected_metric,spend_days,weighting_var,date = 'Period',datatype = 'Forecast', book = 'Legacybook')
     _middlebook=compute_spend_days(_middlebook,selected_metric,spend_days,weighting_var,date = 'Period',datatype = 'Forecast', book = 'Middlebook')
     _total=compute_spend_days(_total,selected_metric,spend_days,weighting_var,date = 'Period',datatype = 'Forecast', book = 'TotalBackbook')
-    _backbook_p=compute_spend_days(_backbook_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = '5+7Forecast', book = 'Legacybook')
-    _middlebook_p=compute_spend_days(_middlebook_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = '5+7Forecast', book = 'Middlebook')
-    _total_p=compute_spend_days(_total_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = '5+7Forecast', book = 'TotalBackbook') 
-    _total
+    _backbook_p=compute_spend_days(_backbook_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = prev_forecast, book = 'Legacybook')
+    _middlebook_p=compute_spend_days(_middlebook_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = prev_forecast, book = 'Middlebook')
+    _total_p=compute_spend_days(_total_p,selected_metric,spend_days,weighting_var,date = 'Period',datatype = prev_forecast, book = 'TotalBackbook') 
+    
     
     
     # List of datasets
@@ -1451,12 +1451,17 @@ with tabAGG:
     # Columns to keep
     columns_to_keep = [
         "Period", "Metric", "Weight", "spend_days",
-        "Metric_month", "Metric_month_total", "datatype", "book","MetricName"
+        "Metric_month", "Metric_month_total", "datatype", "book","MetricName","CI_lower_month","CI_upper_month"
     ]
     
     # Filter and concatenate
-    combined_df = pd.concat([df[columns_to_keep] for df in datasets], ignore_index=True)
+    # combined_df = pd.concat([df[columns_to_keep] for df in datasets], ignore_index=True)
+    combined_df = pd.concat([
+        df[[col for col in columns_to_keep if col in df.columns]]
+        for df in datasets
+    ], ignore_index=True)
     combined_df["Period"] = pd.to_datetime(combined_df["Period"]).dt.strftime("%Y-%m-%d")
+    
 
     
             # Save to CSV using the Streamlit session state variable
@@ -1496,7 +1501,7 @@ with tabAGG:
     actuals_list=[_backbook_act, _middlebook_act,None,None],
     forecast_list=[_backbook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), _middlebook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"),
                    _backbook_p, _middlebook_p],
-    labels_list=["Backbook", "Middlebook","BB 8+4","MB 8+4"],
+    labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
     title_str = metric_raw_name
 )
 
@@ -1509,7 +1514,7 @@ with tabAGG:
     forecast_list=[_backbook, _middlebook,
                     
                    _backbook_p, _middlebook_p],
-    labels_list=["Backbook", "Middlebook","BB 8+4","MB 8+4"],
+    labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
     title_str = metric_raw_name,scatter_mode=False,dashed_forecast_lines = True
 )
 
@@ -1522,7 +1527,7 @@ with tabAGG:
         forecast_list=[_backbook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), _middlebook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"),
                      
                     _backbook_p, _middlebook_p,_total_p],
-        labels_list=["Backbook", "Middlebook","BB 8+4","MB 8+4"],
+        labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
         Metric = 'Metric_month', CI_upper = 'CI_upper',CI_lower = 'CI_lower',
         title_str = metric_month_name,
         scatter_mode=False,dashed_forecast_lines = True
@@ -1535,7 +1540,7 @@ with tabAGG:
         forecast_list=[_backbook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"), _middlebook.drop(columns=["CI_upper", "CI_lower"], errors="ignore"),
                      
                     _backbook_p, _middlebook_p,_total_p],
-        labels_list=["Backbook", "Middlebook","BB 8+4","MB 8+4"],
+        labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
         Metric = 'Metric_month', CI_upper = 'CI_upper',CI_lower = 'CI_lower',
         title_str = metric_month_name,
         scatter_mode=True,dashed_forecast_lines = False
@@ -1548,7 +1553,7 @@ with tabAGG:
         actuals_list=[_backbook_act, _middlebook_act,None,None],
         forecast_list=[_backbook, _middlebook,
                     _backbook_p, _middlebook_p],
-        labels_list=["Backbook", "Middlebook","BB 8+4","MB 8+4"],
+        labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
         Metric = 'Metric_month', CI_upper = 'CI_upper_month',CI_lower = 'CI_lower_month',
         title_str = metric_month_name,
         scatter_mode=False,dashed_forecast_lines = True
@@ -1564,7 +1569,7 @@ with tabAGG:
         forecast_list=[_backbook.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"), 
                        _middlebook.drop(columns=["CI_upper_month_total", "CI_lower_month_total"], errors="ignore"),
                                          _backbook_p, _middlebook_p,_total_p],
-        labels_list=["Backbook", "Middlebook","BB  8+4","MB 8+4",],
+        labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
         Metric = 'Metric_month_total', CI_upper = 'CI_upper_month_total',CI_lower = 'CI_lower_month_total',
         title_str = metric_total_name,
         scatter_mode=False,dashed_forecast_lines = True
@@ -1580,7 +1585,7 @@ with tabAGG:
                       None,None],
         forecast_list=[_backbook, _middlebook ,
                     _backbook_p, _middlebook_p],
-        labels_list=["Backbook", "Middlebook","BB 8+4","MB 8+4"],
+        labels_list=["Backbook", "Middlebook",f"BB {prev_forecast}",f"MB {prev_forecast}"],
         Metric = 'Metric_month_total', CI_upper = 'CI_upper_month_total',CI_lower = 'CI_lower_month_total',
         title_str = metric_total_name,
         scatter_mode=False,dashed_forecast_lines = True
