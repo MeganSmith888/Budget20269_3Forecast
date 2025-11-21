@@ -14,6 +14,7 @@ from prophet.utilities import regressor_coefficients
 # Classical Forecasting Functions (with CI handling)
 #############################################
 
+
 def compute_MOBShape_forecast(y_train, steps, ci_multiplier=1.0, dimension=None, chosen_metric=None, ci_interval=0.9):
     """
     Forecast future values using an average MOB shape curve.
