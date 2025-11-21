@@ -175,12 +175,14 @@ def compute_prophet_forecast(df, forecast_periods, prophet_cfg, ci_interval, dim
         cap, floor = prophet_cfg.get("cap", None), prophet_cfg.get("floor", None)
         changepoint_range = prophet_cfg.get("changepoint_range", [])
         changepoint_prior_scale = prophet_cfg.get("changepoint_prior_scale", [])
-
+        
         # Prepare Prophet input
         prophet_df = df.rename(columns={'Period': 'ds', 'Metric': 'y'}).sort_values('ds').copy()
+        
         if add_regressors:
             regressor_df = pd.read_csv(f"Data/Holidays_regressors/Regressors_{dimension}.csv", parse_dates=['Period'])
             prophet_df = add_regressors_func(prophet_df, regressor_df, selected_regressors)
+  
 
         # Load holiday/event data if requested
         if add_events and selected_events:
@@ -197,6 +199,13 @@ def compute_prophet_forecast(df, forecast_periods, prophet_cfg, ci_interval, dim
         prophet_df['ds'] = pd.to_datetime(prophet_df['ds'], errors='coerce')
         prophet_df['y'] = pd.to_numeric(prophet_df['y'], errors='coerce')
 
+        # Check for missing values
+        missing = prophet_df[prophet_df.isnull().any(axis=1)]
+
+        # Display rows with missing values
+        print("Missing values found:")
+        print(missing)
+
         # Build and fit model
         model = Prophet(yearly_seasonality=yearly_seasonality, weekly_seasonality=False, daily_seasonality=False,
                         seasonality_mode=seasonality_mode_use, interval_width=ci_interval, growth=growth,
@@ -211,7 +220,8 @@ def compute_prophet_forecast(df, forecast_periods, prophet_cfg, ci_interval, dim
 
         # Forecast future
         future = model.make_future_dataframe(periods=forecast_periods, freq='MS')
-        if add_regressors: future = add_regressors_func(future, regressor_df, selected_regressors)
+        if add_regressors: 
+            future = add_regressors_func(future, regressor_df, selected_regressors)
         future['cap'], future['floor'] = cap_value, floor
         forecast = model.predict(future)
 
@@ -446,7 +456,7 @@ def compute_neuralprophet_forecast(y, forecast_periods, np_cfg, dimension=None, 
 
     # Prepare data
     df = y.reset_index(); df.columns = ["ds", "y"]
-
+    df['ds'] = pd.to_datetime(df['ds'])
     # Handle regressors
     if add_regressors:
         regressor_df = pd.read_csv(f"Data/Holidays_regressors/Regressors_{dimension}.csv", parse_dates=['Period'])
@@ -609,7 +619,7 @@ def run_all_forecasts_unified(
     exclude_first_3year = forecast_options["exclude_first_3year"]
     exclude_pre2020=forecast_options["exclude_pre2020"]
     eval_window =forecast_options["eval_window"]
-
+    
     if exclude_first_year:
         start_date = pd.to_datetime(dimension[:4] + '-01-01', errors='coerce')
     # Add one year
@@ -629,7 +639,7 @@ def run_all_forecasts_unified(
         y = y[y.index >= pd.Timestamp('2021-01-01')]
         
   
-    
+
     if methods_to_run is None:
         methods_to_run = [
             "ARIMA_Forecast", "Prophet_Forecast", "Naive_Forecast",

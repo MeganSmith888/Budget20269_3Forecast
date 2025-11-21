@@ -3,7 +3,8 @@ import glob
 import pandas as pd
 from datetime import datetime
 from openpyxl import load_workbook
-
+import pandas as pd
+print(pd.__version__)
 # LOCKDOWNS
 lockdowns = pd.DataFrame([
     {'holiday': 'lockdown_1', 'ds': '2020-03-21', 'lower_window': 0, 'ds_upper': '2020-06-06'},
@@ -70,7 +71,7 @@ def add_regressors(df):
     df = df.copy()
     
     # Add COVID flag: active during specified date range
-    df['covid_flag'] = ((df['Period'] >= '2020-03-01') & (df['Period'] <= '2021-06-01')).astype(int)
+    df['covid_flag'] = ((df['Period'] >= '2020-03-01') & (df['Period'] <= '2021-10-01')).astype(int)
      # Add price change flag: active during future pricing strategy period
     df['mpd_change'] = ((df['Period'] >= '2025-01-01') ).astype(int)
          # Add price change flag: active during future pricing strategy period
@@ -96,7 +97,7 @@ df_raw = pd.read_csv(
 
 
 # Define start and end dates
-start_date = '2016-01-01'
+start_date = '2001-01-01'
 end_date = '2030-12-01'
 
 # Create monthly date range
@@ -135,7 +136,7 @@ df['Period']=pd.to_datetime(df['Period'], errors="coerce")
 df_base
 df = df.sort_values(by=['Dimension', 'Period'])
 
-for dim in df['Dimension'].unique():
+for dim in list(df['Dimension'].unique()) + ['All']:
     df_dim = df[df['Dimension'] == dim][['Period',metric]].copy()
 
     df_merged = df_base.merge(df_dim, on='Period',how='left')

@@ -2,7 +2,7 @@ import os
 import glob
 import pandas as pd
 from datetime import datetime
-from openpyxl import load_workbook
+# from openpyxl import load_workbook
 
 #  Define Project Paths
 cwd = os.getcwd()
@@ -39,8 +39,12 @@ for filename in os.listdir(input_path):
         parse_dates=['Observation_Month'],
         date_format="%d%b%Y"
     )
-
+    df_raw
     for metric in metric_list:
+        if metric not in df_raw.columns:
+            print(f"  → Skipping missing metric: {metric}")
+            continue
+
         print(f"  → Extracting metric: {metric}")
 
         # Rename relevant columns and extract required slice
@@ -49,12 +53,17 @@ for filename in os.listdir(input_path):
             'Booked_Period': 'Dimension',
             'Observation_Month': 'Period'
         })[['Period', 'Dimension', 'Metric']]
-
+        df
+        df['Period'] = pd.to_datetime(df['Period'], errors='coerce')
         # Format and sort
         df['Period'] = df['Period'].dt.strftime('%d-%b-%y')
+        df
         df = df.sort_values(by=['Dimension', 'Period'])
-        if metric in ['BTAwayPerLMBalance','BTAwayPerPMBalancePerSD', 'PaylessBTAwayPerPMBalancePerSD','PaylessBTAwayPerLMBalancePerSD']:
+        df['Metric'] = df['Metric'].astype(str).str.replace(",", "").astype(float)
+
+        if metric in ['BTAwayPerLMBalance', 'BTAwayPerPMBalancePerSD', 'PaylessBTAwayPerPMBalancePerSD', 'PaylessBTAwayPerLMBalancePerSD']:
             df['Metric'] = -df['Metric']
+
 
 
         # Save output to clean CSV directory

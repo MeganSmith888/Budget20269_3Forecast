@@ -8,3 +8,4 @@ tbats
 pmdarima
 scikit-learn
 pyarrow  # For reading parquet
+neuralprophet

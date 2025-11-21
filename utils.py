@@ -230,62 +230,61 @@ def aggregate_book_actuals(dim_list, df_loaded_global, weighting_var, aggmethod,
 
 
 def aggregate_prev_forecasts(dim_list,selected_metric,readin_fc_path,weighting_var, aggmethod):
-    
-    combined_df = pd.DataFrame(columns=["Period", "Metric"])
+        
+    combined_df = pd.DataFrame(columns=["Period", "Metric", "Weight", "Vintage"])
+    valid_dims = 0  # Counter to track how many dimensions were successfully processed
+
     for dim in dim_list:
         forecast_path = os.path.join(readin_fc_path, f"{selected_metric}_{dim}_Final.parquet")
-  
+
         if not os.path.exists(forecast_path):
-            print(f"Forecast file not found for dimension: {dim}________{forecast_path}")
-            continue
+            print(f"Forecast file not found for dimension: {dim} — {forecast_path}")
+            continue  # Skip this dimension and continue with the next
 
         df = pd.read_parquet(forecast_path)[["Period", "Metric"]]
-        df['Vintage']=dim
+        df['Vintage'] = dim
         df['Period'] = pd.to_datetime(df['Period'], errors="coerce")
-        df = df[df['Vintage'] == dim].copy()
-    
-
 
         # If weighting is required, load and merge
         if weighting_var != "None":
             weighting_path = os.path.join(readin_fc_path, f"{weighting_var}_{dim}_Final.parquet")
-            
-        
 
-            if not os.path.exists(weighting_path):
-                print(f"Weighting file not found---------------------------: {weighting_var}_{dim}_Final.parquet")
-                
-            else:
-                
+            if os.path.exists(weighting_path):
                 df_weighting = pd.read_parquet(weighting_path)[["Period", "Metric"]]
-                df_weighting['Vintage']=dim
+                df_weighting['Vintage'] = dim
                 df_weighting['Period'] = pd.to_datetime(df_weighting['Period'], errors="coerce")
-                df_weighting = df_weighting[df_weighting['Vintage'] == dim].copy()    
-               
                 df_weighting = df_weighting[["Period", "Metric"]].rename(columns={"Metric": "Weight"})
-                df = pd.merge(df[["Period","Metric"]], df_weighting, on="Period", how="left")
+                df = pd.merge(df, df_weighting, on="Period", how="left")
+            else:
+                print(f"Weighting file not found for dimension: {dim} — {weighting_path}")
+                df["Weight"] = 1
         else:
             df["Weight"] = 1
 
-
         combined_df = pd.concat([combined_df, df], ignore_index=True)
-        
-    # if "Weight" not in combined_df.columns:
-    #     combined_df["Weight"] = 1
-    # aggregated_df = combin÷ed_df.groupby(["Period"], as_index=False).sum()
-    if   aggmethod == 'sum':
-        aggregated_df = combined_df.groupby("Period", as_index=False)[["Metric","Weight"]].sum()
+        valid_dims += 1  # Increment counter for successful dimension
+
+    # If no valid dimensions were found, return empty DataFrame
+    if valid_dims == 0:
+        return pd.DataFrame(columns=["Period", "Metric", "Weight", "Vintage"])
+
+    # Aggregate results
+    if aggmethod == 'sum':
+        aggregated_df = combined_df.groupby("Period", as_index=False)[["Metric", "Weight"]].sum()
     else:
         aggregated_df = combined_df.groupby("Period").agg({
             "Metric": lambda x: np.average(x, weights=combined_df.loc[x.index, "Weight"]),
-
-            "Weight": "sum"  # Optional: keep total weight for reference
+            "Weight": "sum"
         }).reset_index()
 
     return aggregated_df
 
+
 def compute_spend_days(df,selected_metric='Name',spend_days=False,weighting_var='None',date = 'Period',datatype = 'Actuals', book = 'Backbook'):
 #ADD SPEND Days
+    if df is None or df.empty:
+        print("compute_spend_days received None or empty DataFrame")
+        return df   # return early instead of trying to assign
     if spend_days:
         spend_counts = []
 

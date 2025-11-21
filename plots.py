@@ -106,8 +106,7 @@ def plot_multiple_forecasts(actuals_list, forecast_list, labels_list, title_str=
                 name=f"{label} Actuals",
                 line=dict(width=2,color=colors[i % len(colors)])
             ))
-
-        if forecast_df is not None:
+        if forecast_df is not None and not forecast_df.empty:
             fig.add_trace(go.Scatter(
                 x=forecast_df["Period"], y=forecast_df[Metric],
                 mode="lines", name=f"{label} Forecast",
@@ -292,7 +291,7 @@ def plot_multi_forecasts(sub_df, forecast_dir, metric_name, dimension, selected_
         yaxis=dict(title_font=dict(color="#2c2b75", size=16), tickfont=dict(color="#2c2b75", size=14))
     )
 
-    st.plotly_chart(fig, use_container_width=True, key=chart_key)
+    st.plotly_chart(fig, width='stretch', key=chart_key)
 
 def plot_evalprod_forecasts(sub_df, eval_dir, forecast_dir, metric_name, dimension, selected_forecasts=None, chart_key=None):
     import os, pandas as pd, plotly.express as px
@@ -321,7 +320,7 @@ def plot_evalprod_forecasts(sub_df, eval_dir, forecast_dir, metric_name, dimensi
         yaxis=dict(title_font=dict(color="#2c2b75", size=16), tickfont=dict(color="#2c2b75", size=14))
     )
 
-    st.plotly_chart(fig, use_container_width=True, key=chart_key)
+    st.plotly_chart(fig, width='stretch', key=chart_key)
 
 
 
@@ -405,3 +404,55 @@ def plot_vintage_act_forecasts(df_loaded_global, finalforecast_dir, selected_met
     )
     
     return fig
+
+
+
+import pandas as pd
+import os
+import pandas as pd
+import os
+
+def build_oct2025_table(df_loaded_global, finalforecast_dir, selected_metric, dim_list):
+    results = []
+    target_date = pd.to_datetime("2025-10-01")
+
+    for dim in dim_list:
+        # actuals
+        df_act = df_loaded_global[df_loaded_global["Dimension"] == dim][["Period", "Metric"]].copy()
+        df_act["Period"] = pd.to_datetime(df_act["Period"], errors="coerce")
+        act_series = df_act.loc[df_act["Period"] == target_date, "Metric"]
+
+        act_val = act_series.item() if len(act_series) == 1 else (
+            act_series.mean() if len(act_series) > 1 else None
+        )
+
+        # forecasts
+        forecast_val = None
+        try:
+            forecast_path = os.path.join(finalforecast_dir, f"{selected_metric}_{dim}_Final.parquet")
+            df_forecast = pd.read_parquet(forecast_path)[["Period", "Metric"]].copy()
+            df_forecast["Period"] = pd.to_datetime(df_forecast["Period"], errors="coerce")
+            forecast_series = df_forecast.loc[df_forecast["Period"] == target_date, "Metric"]
+
+            forecast_val = forecast_series.item() if len(forecast_series) == 1 else (
+                forecast_series.mean() if len(forecast_series) > 1 else None
+            )
+        except (FileNotFoundError, ValueError, KeyError) as e:
+            print(f"⚠️ Could not load forecast for {dim}: {type(e).__name__} - {e}")
+
+        # % variance
+        pc_var = None
+        if act_val is not None and forecast_val is not None:
+            try:
+                pc_var = (act_val - forecast_val) / forecast_val * 100
+            except ZeroDivisionError:
+                pc_var = None
+
+        results.append({
+            "Vintage": dim,
+            "Actual": act_val,
+            "Forecast": forecast_val,
+            "% Variance": pc_var
+        })
+
+    return pd.DataFrame(results)
